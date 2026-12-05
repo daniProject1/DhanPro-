@@ -1,0 +1,225 @@
+{
+  "entities": {
+    "Folder": {
+      "title": "Folder",
+      "description": "Private module-specific folder for organizing roadmaps, mind maps, or notes.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Folder display name" },
+        "colorHex": { "type": "string", "description": "Accent hex color for folder badge" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["name", "colorHex", "createdAt", "updatedAt"]
+    },
+    "Roadmap": {
+      "title": "Roadmap",
+      "description": "Standalone personal learning roadmap document inside a roadmap folder.",
+      "type": "object",
+      "properties": {
+        "folderId": { "type": "string", "description": "Optional roadmap folder ID" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "targetDate": { "type": "string", "description": "Optional yyyy-MM-dd target date" },
+        "nodeCount": { "type": "integer" },
+        "completedNodeCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "nodeCount", "completedNodeCount", "createdAt", "updatedAt"]
+    },
+    "RoadmapNode": {
+      "title": "RoadmapNode",
+      "description": "Node inside a specific Learning Roadmap canvas with status, notes, links, and checklist.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "status": { "type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"] },
+        "parentId": { "type": "string" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "summary": { "type": "string" },
+        "notes": { "type": "string" },
+        "referenceLinks": { "type": "array", "description": "Up to 10 URLs" },
+        "checklist": { "type": "array", "description": "Up to 25 items encoded as 0|text or 1|text" },
+        "targetDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "status", "posX", "posY", "summary", "notes", "referenceLinks", "checklist", "createdAt", "updatedAt"]
+    },
+    "MindMap": {
+      "title": "MindMap",
+      "description": "Standalone multi-canvas Mind Map document.",
+      "type": "object",
+      "properties": {
+        "folderId": { "type": "string" },
+        "title": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "createdAt", "updatedAt"]
+    },
+    "MindMapNode": {
+      "title": "MindMapNode",
+      "description": "Branch node within a Mind Map canvas.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "parentId": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "rootNode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "colorHex", "posX", "posY", "rootNode", "createdAt", "updatedAt"]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "AI Assistant conversation session metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Single message inside an AI chat session.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["USER", "MODEL"] },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "content", "createdAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Personal smart note with folder, paper color, checklists, and local image attachments.",
+      "type": "object",
+      "properties": {
+        "folderId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "paperColor": { "type": "string", "enum": ["WHITE", "CREAM", "MINT", "INDIGO", "SKY", "ROSE"] },
+        "pinned": { "type": "boolean" },
+        "checklist": { "type": "array" },
+        "imagePaths": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "content", "category", "paperColor", "pinned", "checklist", "imagePaths", "createdAt", "updatedAt"]
+    },
+    "Todo": {
+      "title": "Todo",
+      "description": "Daily schedule item or task with time slot, priority, and study minutes.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "category": { "type": "string" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "completed": { "type": "boolean" },
+        "deadlineDate": { "type": "string" },
+        "studyMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "dateKey", "timeSlot", "category", "priority", "completed", "studyMinutes", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Logged study or productivity session feeding dashboard analytics.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "minutes": { "type": "integer" },
+        "category": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "dateKey", "minutes", "category", "createdAt", "updatedAt"]
+    },
+    "PersonalWish": {
+      "title": "PersonalWish",
+      "description": "Private personal goal/wish leaf hung on the Wish Tree.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "targetDate": { "type": "string" },
+        "achieved": { "type": "boolean" },
+        "reflections": { "type": "array" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "achieved", "reflections", "posX", "posY", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/roadmap_folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "Private folders for Learning Roadmaps"
+    },
+    "/users/{userId}/mind_map_folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "Private folders for Mind Maps"
+    },
+    "/users/{userId}/note_folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "Private folders for Notes"
+    },
+    "/users/{userId}/roadmaps/{roadmapId}": {
+      "schema": { "$ref": "#/entities/Roadmap" },
+      "description": "User's private Learning Roadmaps"
+    },
+    "/users/{userId}/roadmaps/{roadmapId}/nodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/RoadmapNode" },
+      "description": "Interactive nodes belonging to a specific Learning Roadmap"
+    },
+    "/users/{userId}/mind_maps/{mindMapId}": {
+      "schema": { "$ref": "#/entities/MindMap" },
+      "description": "User's private Mind Maps"
+    },
+    "/users/{userId}/mind_maps/{mindMapId}/nodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/MindMapNode" },
+      "description": "Branch nodes inside a specific Mind Map canvas"
+    },
+    "/users/{userId}/chat_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "AI Assistant chat history sessions"
+    },
+    "/users/{userId}/chat_sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Chat messages within a session"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/Note" },
+      "description": "User's private Smart Notes"
+    },
+    "/users/{userId}/todos/{todoId}": {
+      "schema": { "$ref": "#/entities/Todo" },
+      "description": "Daily schedules and tasks"
+    },
+    "/users/{userId}/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Study/activity session logs for productivity charts"
+    },
+    "/users/{userId}/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/PersonalWish" },
+      "description": "Private Personal Wish Tree goals"
+    }
+  }
+}

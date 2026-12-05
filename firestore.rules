@@ -1,0 +1,334 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidTimestampsOnCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidTimestampsOnUpdate(data, prev) {
+      return data.createdAt == prev.createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFolder(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16;
+    }
+
+    function isValidRoadmap(data) {
+      return (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 128)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() <= 1000 &&
+             (!('targetDate' in data) || (data.targetDate is string && data.targetDate.size() <= 32)) &&
+             data.nodeCount is int && data.nodeCount >= 0 && data.nodeCount <= 500 &&
+             data.completedNodeCount is int && data.completedNodeCount >= 0 && data.completedNodeCount <= 500;
+    }
+
+    function isValidRoadmapNode(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.status in ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'] &&
+             (!('parentId' in data) || (data.parentId is string && data.parentId.size() <= 128)) &&
+             data.posX is number && data.posY is number &&
+             data.summary is string && data.summary.size() <= 2000 &&
+             data.notes is string && data.notes.size() <= 20000 &&
+             data.referenceLinks is list && data.referenceLinks.size() <= 10 &&
+             (data.referenceLinks.size() == 0 || data.referenceLinks[0] is string) &&
+             data.checklist is list && data.checklist.size() <= 25 &&
+             (data.checklist.size() == 0 || data.checklist[0] is string) &&
+             (!('targetDate' in data) || (data.targetDate is string && data.targetDate.size() <= 32));
+    }
+
+    function isValidMindMap(data) {
+      return (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 128)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140;
+    }
+
+    function isValidMindMapNode(data) {
+      return data.label is string && data.label.size() >= 1 && data.label.size() <= 160 &&
+             (!('parentId' in data) || (data.parentId is string && data.parentId.size() <= 128)) &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16 &&
+             data.posX is number && data.posY is number &&
+             data.rootNode is bool;
+    }
+
+    function isValidChatSession(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.lastMessagePreview is string && data.lastMessagePreview.size() <= 500;
+    }
+
+    function isValidChatMessage(data) {
+      return data.role in ['USER', 'MODEL'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 40000;
+    }
+
+    function isValidNote(data) {
+      return (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 128)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.content is string && data.content.size() <= 50000 &&
+             data.category is string && data.category.size() <= 60 &&
+             data.paperColor in ['WHITE', 'CREAM', 'MINT', 'INDIGO', 'SKY', 'ROSE'] &&
+             data.pinned is bool &&
+             data.checklist is list && data.checklist.size() <= 30 &&
+             (data.checklist.size() == 0 || data.checklist[0] is string) &&
+             data.imagePaths is list && data.imagePaths.size() <= 8 &&
+             (data.imagePaths.size() == 0 || data.imagePaths[0] is string);
+    }
+
+    function isValidTodo(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             data.timeSlot is string && data.timeSlot.size() <= 60 &&
+             data.category is string && data.category.size() <= 60 &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH'] &&
+             data.completed is bool &&
+             (!('deadlineDate' in data) || (data.deadlineDate is string && data.deadlineDate.size() <= 32)) &&
+             data.studyMinutes is int && data.studyMinutes >= 0 && data.studyMinutes <= 1440;
+    }
+
+    function isValidActivityLog(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             data.minutes is int && data.minutes >= 1 && data.minutes <= 1440 &&
+             data.category is string && data.category.size() <= 60;
+    }
+
+    function isValidWish(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+             data.description is string && data.description.size() <= 5000 &&
+             data.category is string && data.category.size() <= 60 &&
+             (!('targetDate' in data) || (data.targetDate is string && data.targetDate.size() <= 32)) &&
+             data.achieved is bool &&
+             data.reflections is list && data.reflections.size() <= 20 &&
+             (data.reflections.size() == 0 || data.reflections[0] is string) &&
+             data.posX is number && data.posY is number;
+    }
+
+    match /users/{userId} {
+      // Module-specific folders
+      match /roadmap_folders/{folderId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(folderId);
+        allow create: if isOwner(userId) && isValidId(folderId) &&
+                         incoming().keys().hasAll(['name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidFolder(incoming());
+        allow update: if isOwner(userId) && isValidId(folderId) &&
+                         isValidFolder(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorHex', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(folderId);
+      }
+
+      match /mind_map_folders/{folderId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(folderId);
+        allow create: if isOwner(userId) && isValidId(folderId) &&
+                         incoming().keys().hasAll(['name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidFolder(incoming());
+        allow update: if isOwner(userId) && isValidId(folderId) &&
+                         isValidFolder(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorHex', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(folderId);
+      }
+
+      match /note_folders/{folderId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(folderId);
+        allow create: if isOwner(userId) && isValidId(folderId) &&
+                         incoming().keys().hasAll(['name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidFolder(incoming());
+        allow update: if isOwner(userId) && isValidId(folderId) &&
+                         isValidFolder(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorHex', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(folderId);
+      }
+
+      // Learning Roadmaps & Nodes
+      match /roadmaps/{roadmapId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(roadmapId);
+        allow create: if isOwner(userId) && isValidId(roadmapId) &&
+                         incoming().keys().hasAll(['title', 'description', 'nodeCount', 'completedNodeCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['folderId', 'title', 'description', 'targetDate', 'nodeCount', 'completedNodeCount', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidRoadmap(incoming());
+        allow update: if isOwner(userId) && isValidId(roadmapId) &&
+                         isValidRoadmap(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['folderId', 'title', 'description', 'targetDate', 'nodeCount', 'completedNodeCount', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(roadmapId);
+
+        match /nodes/{nodeId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(roadmapId) && isValidId(nodeId);
+          allow create: if isOwner(userId) && isValidId(roadmapId) && isValidId(nodeId) &&
+                           incoming().keys().hasAll(['title', 'status', 'posX', 'posY', 'summary', 'notes', 'referenceLinks', 'checklist', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['title', 'status', 'parentId', 'posX', 'posY', 'summary', 'notes', 'referenceLinks', 'checklist', 'targetDate', 'createdAt', 'updatedAt']) &&
+                           hasValidTimestampsOnCreate(incoming()) &&
+                           isValidRoadmapNode(incoming());
+          allow update: if isOwner(userId) && isValidId(roadmapId) && isValidId(nodeId) &&
+                           isValidRoadmapNode(incoming()) &&
+                           hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'status', 'parentId', 'posX', 'posY', 'summary', 'notes', 'referenceLinks', 'checklist', 'targetDate', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(roadmapId) && isValidId(nodeId);
+        }
+      }
+
+      // Mind Maps & Nodes
+      match /mind_maps/{mindMapId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(mindMapId);
+        allow create: if isOwner(userId) && isValidId(mindMapId) &&
+                         incoming().keys().hasAll(['title', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['folderId', 'title', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidMindMap(incoming());
+        allow update: if isOwner(userId) && isValidId(mindMapId) &&
+                         isValidMindMap(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['folderId', 'title', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(mindMapId);
+
+        match /nodes/{nodeId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(mindMapId) && isValidId(nodeId);
+          allow create: if isOwner(userId) && isValidId(mindMapId) && isValidId(nodeId) &&
+                           incoming().keys().hasAll(['label', 'colorHex', 'posX', 'posY', 'rootNode', 'createdAt', 'updatedAt']) &&
+                           incoming().keys().hasOnly(['label', 'parentId', 'colorHex', 'posX', 'posY', 'rootNode', 'createdAt', 'updatedAt']) &&
+                           hasValidTimestampsOnCreate(incoming()) &&
+                           isValidMindMapNode(incoming());
+          allow update: if isOwner(userId) && isValidId(mindMapId) && isValidId(nodeId) &&
+                           isValidMindMapNode(incoming()) &&
+                           hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['label', 'parentId', 'colorHex', 'posX', 'posY', 'updatedAt']);
+          allow delete: if isOwner(userId) && isValidId(mindMapId) && isValidId(nodeId);
+        }
+      }
+
+      // AI Chat Sessions & Messages
+      match /chat_sessions/{sessionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow create: if isOwner(userId) && isValidId(sessionId) &&
+                         incoming().keys().hasAll(['title', 'lastMessagePreview', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'lastMessagePreview', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidChatSession(incoming());
+        allow update: if isOwner(userId) && isValidId(sessionId) &&
+                         isValidChatSession(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'lastMessagePreview', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+
+        match /messages/{messageId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId);
+          allow create: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId) &&
+                           incoming().keys().hasAll(['role', 'content', 'createdAt']) &&
+                           incoming().keys().hasOnly(['role', 'content', 'createdAt']) &&
+                           incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                           isValidChatMessage(incoming());
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId);
+        }
+      }
+
+      // Notes
+      match /notes/{noteId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow create: if isOwner(userId) && isValidId(noteId) &&
+                         incoming().keys().hasAll(['title', 'content', 'category', 'paperColor', 'pinned', 'checklist', 'imagePaths', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['folderId', 'title', 'content', 'category', 'paperColor', 'pinned', 'checklist', 'imagePaths', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidNote(incoming());
+        allow update: if isOwner(userId) && isValidId(noteId) &&
+                         isValidNote(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['folderId', 'title', 'content', 'category', 'paperColor', 'pinned', 'checklist', 'imagePaths', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      // Todos / Schedule
+      match /todos/{todoId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(todoId);
+        allow create: if isOwner(userId) && isValidId(todoId) &&
+                         incoming().keys().hasAll(['title', 'dateKey', 'timeSlot', 'category', 'priority', 'completed', 'studyMinutes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'dateKey', 'timeSlot', 'category', 'priority', 'completed', 'deadlineDate', 'studyMinutes', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidTodo(incoming());
+        allow update: if isOwner(userId) && isValidId(todoId) &&
+                         isValidTodo(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dateKey', 'timeSlot', 'category', 'priority', 'completed', 'deadlineDate', 'studyMinutes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(todoId);
+      }
+
+      // Study / Activity Logs
+      match /activity_logs/{logId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow create: if isOwner(userId) && isValidId(logId) &&
+                         incoming().keys().hasAll(['title', 'dateKey', 'minutes', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'dateKey', 'minutes', 'category', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidActivityLog(incoming());
+        allow update: if isOwner(userId) && isValidId(logId) &&
+                         isValidActivityLog(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dateKey', 'minutes', 'category', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      // Personal Wish Tree
+      match /wishes/{wishId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(wishId);
+        allow create: if isOwner(userId) && isValidId(wishId) &&
+                         incoming().keys().hasAll(['title', 'description', 'category', 'achieved', 'reflections', 'posX', 'posY', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'description', 'category', 'targetDate', 'achieved', 'reflections', 'posX', 'posY', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         isValidWish(incoming());
+        allow update: if isOwner(userId) && isValidId(wishId) &&
+                         isValidWish(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'targetDate', 'achieved', 'reflections', 'posX', 'posY', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(wishId);
+      }
+    }
+  }
+}
