@@ -145,6 +145,7 @@ fun AiChatScreen(
                     .fillMaxHeight()
                     .dhanProGlassSheen(),
                 color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.78f else 0.82f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
             ) {
                 ChatHistoryList(
@@ -161,6 +162,7 @@ fun AiChatScreen(
             // Chat Header
             Surface(
                 color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.80f else 0.86f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
                 modifier = Modifier.dhanProGlassSheen(),
             ) {
@@ -422,6 +424,7 @@ fun AiChatScreen(
             // Input bar
             Surface(
                 color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.82f else 0.88f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
                 modifier = Modifier.dhanProGlassSheen(),
             ) {
@@ -619,6 +622,7 @@ private fun ChatBubble(
     ) {
         Surface(
             color = if (isUser) MaterialTheme.colorScheme.primary else dhanProGlassContainerColor(),
+            contentColor = if (isUser) Color.White else MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,

@@ -145,6 +145,7 @@ fun DhanProShell(
                             .width(274.dp)
                             .fillMaxHeight(),
                         color = dhanProGlassContainerColor(alpha = if (isDarkTheme) 0.80f else 0.86f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
                     ) {
                         SidebarContent(
@@ -353,6 +354,7 @@ private fun FloatingDockBottomBar(
             Surface(
                 shape = RoundedCornerShape(26.dp),
                 color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.82f else 0.88f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
                 shadowElevation = 8.dp,
                 modifier = Modifier.weight(1f),

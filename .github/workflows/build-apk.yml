@@ -82,7 +82,12 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ] && [ ! -f app/google-services.json ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json || rm -f app/google-services.json
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\n\r ' | base64 -d > app/google-services.json || rm -f app/google-services.json
+          fi
+          if [ -f app/google-services.json ]; then
+            echo "Firebase google-services.json ready ($(wc -c < app/google-services.json) bytes)."
+          else
+            echo "::warning::app/google-services.json tidak ditemukan. APK tetap dibangun tetapi Login Google, Firestore Cloud, & Gemini AI tidak aktif sampai GOOGLE_SERVICES_JSON_BASE64 diisi di GitHub Secrets."
           fi
 
       - name: Build Debug APK

@@ -112,7 +112,10 @@ fun BentoCard(
     Card(
         modifier = cardModifier,
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = resolvedContainer),
+        colors = CardDefaults.cardColors(
+            containerColor = resolvedContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
         border = BorderStroke(1.dp, dhanProGlassBorderBrush(baseBorder = borderColor, accent = accentBarColor)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {

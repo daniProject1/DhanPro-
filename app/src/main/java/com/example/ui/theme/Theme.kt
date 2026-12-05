@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -141,12 +142,16 @@ fun DhanProTheme(
         )
     }
 
-    CompositionLocalProvider(LocalDhanProColors provides semanticColors) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = DhanProTypography,
-            shapes = DhanProShapes,
-            content = content,
-        )
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = DhanProTypography,
+        shapes = DhanProShapes,
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides colorScheme.onBackground,
+            LocalDhanProColors provides semanticColors,
+        ) {
+            content()
+        }
     }
 }
