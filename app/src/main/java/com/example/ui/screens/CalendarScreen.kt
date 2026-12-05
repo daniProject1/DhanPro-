@@ -80,9 +80,10 @@ fun CalendarScreen(
     val roadmaps = (roadmapsState as? UiState.Success)?.data.orEmpty()
 
     val todayCal = remember { Calendar.getInstance() }
+    val todayKey = remember { DateHelper.todayKey() }
     var currentYear by remember { mutableIntStateOf(todayCal.get(Calendar.YEAR)) }
     var currentMonth by remember { mutableIntStateOf(todayCal.get(Calendar.MONTH)) }
-    var selectedDateKey by remember { mutableStateOf(DateHelper.todayKey()) }
+    var selectedDateKey by remember { mutableStateOf(todayKey) }
     var mode by remember { mutableStateOf(CalendarMode.MONTHLY) }
 
     val todosByDate = remember(todos) { todos.groupBy { it.dateKey } }
@@ -94,6 +95,12 @@ fun CalendarScreen(
         buildMonthCells(currentYear, currentMonth)
     }
     val weekDays = remember(selectedDateKey) { DateHelper.weekStripFor(selectedDateKey) }
+    val weekDayCells = remember(weekDays) {
+        weekDays.map { (dateKey, _) ->
+            dateKey to DateHelper.parseDateKey(dateKey).get(Calendar.DAY_OF_MONTH).toString()
+        }
+    }
+    val selectedDateLabel = remember(selectedDateKey) { DateHelper.formatShort(selectedDateKey) }
 
     val selectedTodos = todosByDate[selectedDateKey].orEmpty()
     val selectedMilestones = milestonesByDate[selectedDateKey].orEmpty()
@@ -103,7 +110,7 @@ fun CalendarScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "calendar_header", contentType = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
                     SectionEyebrow(text = "Garis Waktu & Milestone")
@@ -125,7 +132,7 @@ fun CalendarScreen(
             }
         }
 
-        item {
+        item(key = "calendar_grid_card", contentType = "calendar_grid") {
             BentoCard {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -202,7 +209,7 @@ fun CalendarScreen(
                                         CalendarDayCell(
                                             dayNumber = dayNum.toString(),
                                             isSelected = dateKey == selectedDateKey,
-                                            isToday = dateKey == DateHelper.todayKey(),
+                                            isToday = dateKey == todayKey,
                                             hasTodo = !todosByDate[dateKey].isNullOrEmpty(),
                                             hasMilestone = !milestonesByDate[dateKey].isNullOrEmpty(),
                                             onClick = { selectedDateKey = dateKey },
@@ -217,12 +224,11 @@ fun CalendarScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            weekDays.forEach { (dateKey, _) ->
-                                val dayNum = DateHelper.parseDateKey(dateKey).get(Calendar.DAY_OF_MONTH).toString()
+                            weekDayCells.forEach { (dateKey, dayNum) ->
                                 CalendarDayCell(
                                     dayNumber = dayNum,
                                     isSelected = dateKey == selectedDateKey,
-                                    isToday = dateKey == DateHelper.todayKey(),
+                                    isToday = dateKey == todayKey,
                                     hasTodo = !todosByDate[dateKey].isNullOrEmpty(),
                                     hasMilestone = !milestonesByDate[dateKey].isNullOrEmpty(),
                                     onClick = { selectedDateKey = dateKey },
@@ -250,15 +256,15 @@ fun CalendarScreen(
             }
         }
 
-        item {
+        item(key = "calendar_agenda_title", contentType = "section_title") {
             Text(
-                text = "Agenda ${DateHelper.formatShort(selectedDateKey)}",
+                text = "Agenda $selectedDateLabel",
                 style = MaterialTheme.typography.titleMedium,
             )
         }
 
         if (selectedTodos.isEmpty() && selectedMilestones.isEmpty()) {
-            item {
+            item(key = "calendar_empty", contentType = "empty") {
                 DhanProEmptyState(
                     icon = Icons.Rounded.CalendarMonth,
                     title = "Belum ada agenda pada tanggal ini",
@@ -266,7 +272,7 @@ fun CalendarScreen(
                 )
             }
         } else {
-            items(selectedMilestones, key = { "ms_${it.id}" }) { rm ->
+            items(selectedMilestones, key = { "ms_${it.id}" }, contentType = { "milestone" }) { rm ->
                 BentoCard(
                     onClick = { onOpenRoadmap(rm.id) },
                     modifier = Modifier.fillMaxWidth(),
@@ -298,7 +304,7 @@ fun CalendarScreen(
                 }
             }
 
-            items(selectedTodos, key = { "td_${it.id}" }) { todo ->
+            items(selectedTodos, key = { "td_${it.id}" }, contentType = { "todo" }) { todo ->
                 BentoCard(
                     onClick = { onToggleTodo(todo.id, !todo.completed) },
                     modifier = Modifier.fillMaxWidth(),
@@ -346,7 +352,7 @@ fun CalendarScreen(
             }
         }
 
-        item {
+        item(key = "calendar_footer", contentType = "footer") {
             DhanProFooter()
         }
     }

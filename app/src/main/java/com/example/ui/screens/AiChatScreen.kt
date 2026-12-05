@@ -7,8 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,9 +67,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -86,9 +86,10 @@ import com.example.ui.AiStreamUiState
 import com.example.ui.components.BentoCard
 import com.example.ui.components.DhanProErrorBanner
 import com.example.ui.components.DhanProFooter
+import com.example.ui.components.dhanProGlassBorderBrush
+import com.example.ui.components.dhanProGlassContainerColor
+import com.example.ui.components.dhanProGlassSheen
 import com.example.ui.theme.LocalDhanProColors
-import kotlin.math.cos
-import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,9 +121,19 @@ fun AiChatScreen(
     var convertRoadmapTarget by remember { mutableStateOf<String?>(null) }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(messages.size, streamState) {
+    LaunchedEffect(isOnline) {
+        if (isOnline && streamState is AiStreamUiState.Error) {
+            onClearError()
+        }
+    }
+    LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+    LaunchedEffect(streamState is AiStreamUiState.Loading, streamState is AiStreamUiState.Streaming) {
+        if (streamState is AiStreamUiState.Loading || streamState is AiStreamUiState.Streaming) {
+            listState.scrollToItem(messages.size)
         }
     }
 
@@ -131,9 +142,10 @@ fun AiChatScreen(
             Surface(
                 modifier = Modifier
                     .width(260.dp)
-                    .fillMaxHeight(),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantic.border),
+                    .fillMaxHeight()
+                    .dhanProGlassSheen(),
+                color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.78f else 0.82f),
+                border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
             ) {
                 ChatHistoryList(
                     sessions = sessions,
@@ -148,8 +160,9 @@ fun AiChatScreen(
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
             // Chat Header
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantic.border),
+                color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.80f else 0.86f),
+                border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
+                modifier = Modifier.dhanProGlassSheen(),
             ) {
                 Row(
                     modifier = Modifier
@@ -250,12 +263,11 @@ fun AiChatScreen(
                 }
             }
 
-            // Messages area
+            // Messages area (transparent so DhanProAmbientBackground + grain texture shine through)
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background),
+                    .fillMaxWidth(),
             ) {
                 if (messages.isEmpty() && streamState is AiStreamUiState.Idle) {
                     Box(
@@ -357,7 +369,11 @@ fun AiChatScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(messages, key = { it.id }) { msg ->
+                        items(
+                            items = messages,
+                            key = { it.id },
+                            contentType = { "chat_bubble" },
+                        ) { msg ->
                             val isUser = msg.role == "USER"
                             ChatBubble(
                                 isUser = isUser,
@@ -368,7 +384,7 @@ fun AiChatScreen(
                         }
 
                         if (streamState is AiStreamUiState.Loading) {
-                            item(key = "streaming_loading") {
+                            item(key = "streaming_loading", contentType = "streaming_bubble") {
                                 ChatBubble(
                                     isUser = false,
                                     text = "Gemini sedang menyusun jawaban...",
@@ -378,7 +394,7 @@ fun AiChatScreen(
                                 )
                             }
                         } else if (streamState is AiStreamUiState.Streaming) {
-                            item(key = "streaming_partial") {
+                            item(key = "streaming_partial", contentType = "streaming_bubble") {
                                 ChatBubble(
                                     isUser = false,
                                     text = streamState.partialText,
@@ -388,7 +404,7 @@ fun AiChatScreen(
                                 )
                             }
                         } else if (streamState is AiStreamUiState.Error) {
-                            item(key = "stream_error") {
+                            item(key = "stream_error", contentType = "stream_error") {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     DhanProErrorBanner(streamState.message)
                                     TextButton(onClick = onClearError) { Text("Tutup") }
@@ -396,7 +412,7 @@ fun AiChatScreen(
                             }
                         }
 
-                        item(key = "ai_chat_footer") {
+                        item(key = "ai_chat_footer", contentType = "footer") {
                             DhanProFooter()
                         }
                     }
@@ -405,8 +421,9 @@ fun AiChatScreen(
 
             // Input bar
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantic.border),
+                color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.82f else 0.88f),
+                border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
+                modifier = Modifier.dhanProGlassSheen(),
             ) {
                 Row(
                     modifier = Modifier
@@ -534,7 +551,11 @@ private fun ChatHistoryList(
             )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(sessions, key = { it.id }) { session ->
+                items(
+                    items = sessions,
+                    key = { it.id },
+                    contentType = { "chat_session" },
+                ) { session ->
                     val selected = session.id == activeSessionId
                     Surface(
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else semantic.subtleSurface,
@@ -597,15 +618,17 @@ private fun ChatBubble(
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
         Surface(
-            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+            color = if (isUser) MaterialTheme.colorScheme.primary else dhanProGlassContainerColor(),
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
                 bottomStart = if (isUser) 18.dp else 4.dp,
                 bottomEnd = if (isUser) 4.dp else 18.dp,
             ),
-            border = if (isUser) null else BorderStroke(1.dp, semantic.border),
-            modifier = Modifier.widthIn(max = 520.dp),
+            border = if (isUser) null else BorderStroke(1.dp, dhanProGlassBorderBrush()),
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .then(if (isUser) Modifier else Modifier.dhanProGlassSheen(grainAlpha = 0.28f)),
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -764,70 +787,59 @@ private fun ConvertAiToRoadmapDialog(
 @Composable
 private fun IridescentAiOrb() {
     val transition = rememberInfiniteTransition(label = "ai_orb")
-    val phase by transition.animateFloat(
+    val rotationDeg by transition.animateFloat(
         initialValue = 0f,
-        targetValue = (Math.PI * 2.0).toFloat(),
+        targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6000, easing = LinearEasing),
+            animation = tween(durationMillis = 8000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "orb_phase",
+        label = "orb_rotation",
     )
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
 
     Box(
-        modifier = Modifier.size(116.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = size.minDimension / 2f
-            val shiftX = cos(phase) * radius * 0.22f
-            val shiftY = sin(phase) * radius * 0.22f
-
-            // Outer soft ambient glow
-            drawCircle(
-                brush = Brush.radialGradient(
+        modifier = Modifier
+            .size(116.dp)
+            .graphicsLayer { rotationZ = rotationDeg }
+            .drawWithCache {
+                val radius = size.minDimension / 2f
+                val orbCenter = Offset(size.width / 2f, size.height / 2f)
+                val glowBrush = Brush.radialGradient(
                     colors = listOf(
-                        primary.copy(alpha = 0.24f),
-                        secondary.copy(alpha = 0.08f),
+                        primary.copy(alpha = 0.26f),
+                        secondary.copy(alpha = 0.10f),
                         Color.Transparent,
                     ),
-                    center = center,
-                    radius = radius * 1.1f,
-                ),
-                radius = radius,
-            )
-
-            // Main iridescent sphere
-            drawCircle(
-                brush = Brush.radialGradient(
+                    center = orbCenter,
+                    radius = (radius * 1.12f).coerceAtLeast(1f),
+                )
+                val sphereBrush = Brush.radialGradient(
                     colors = listOf(
                         Color(0xFFE0E7FF),
                         Color(0xFF93C5FD),
                         primary.copy(alpha = 0.92f),
                         Color(0xFF312E81),
                     ),
-                    center = Offset(center.x - radius * 0.25f + shiftX, center.y - radius * 0.25f + shiftY),
-                    radius = radius * 1.15f,
-                ),
-                radius = radius * 0.78f,
-            )
-
-            // Warm coral/rose specular accent
-            drawCircle(
-                brush = Brush.radialGradient(
+                    center = Offset(orbCenter.x - radius * 0.24f, orbCenter.y - radius * 0.24f),
+                    radius = (radius * 1.15f).coerceAtLeast(1f),
+                )
+                val specularBrush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFFFDA4AF).copy(alpha = 0.55f),
+                        Color(0xFFFDA4AF).copy(alpha = 0.56f),
                         Color.Transparent,
                     ),
-                    center = Offset(center.x + radius * 0.26f - shiftX * 0.6f, center.y + radius * 0.2f),
-                    radius = radius * 0.55f,
-                ),
-                radius = radius * 0.76f,
-            )
-        }
-    }
+                    center = Offset(orbCenter.x + radius * 0.26f, orbCenter.y + radius * 0.20f),
+                    radius = (radius * 0.56f).coerceAtLeast(1f),
+                )
+                onDrawBehind {
+                    drawCircle(brush = glowBrush, radius = radius)
+                    drawCircle(brush = sphereBrush, radius = radius * 0.78f)
+                    drawCircle(brush = specularBrush, radius = radius * 0.76f)
+                }
+            },
+    )
 }
 
 @Composable

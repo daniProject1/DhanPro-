@@ -64,12 +64,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.data.firebase.UiState
 import com.example.data.model.FolderModule
@@ -84,10 +84,13 @@ import com.example.ui.components.DhanProLoadingBox
 import com.example.ui.components.FolderManagerBar
 import com.example.ui.components.MoveToFolderDialog
 import com.example.ui.components.SectionEyebrow
+import com.example.ui.components.dhanProGlassBorderBrush
+import com.example.ui.components.dhanProGlassContainerColor
+import com.example.ui.components.dhanProGlassSheen
+import com.example.ui.components.dhanProGrainOverlay
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.LocalDhanProColors
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val MindMapNodeColors = listOf(
@@ -183,13 +186,14 @@ private fun MindMapFolderBrowser(
         if (selectedFolderId == null) mindMaps else mindMaps.filter { it.folderId == selectedFolderId }
     }
     val counts = remember(mindMaps) { mindMaps.groupingBy { it.folderId }.eachCount() }
+    val folderById = remember(folders) { folders.associateBy { it.id } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
+        item(key = "mm_header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -217,7 +221,7 @@ private fun MindMapFolderBrowser(
             }
         }
 
-        item {
+        item(key = "mm_folders", contentType = "folders") {
             FolderManagerBar(
                 module = FolderModule.MIND_MAP,
                 folders = folders,
@@ -232,13 +236,13 @@ private fun MindMapFolderBrowser(
         }
 
         if (error != null) {
-            item { DhanProErrorBanner(error) }
+            item(key = "mm_error", contentType = "error") { DhanProErrorBanner(error) }
         }
 
         if (isLoading && mindMaps.isEmpty()) {
-            item { DhanProLoadingBox() }
+            item(key = "mm_loading", contentType = "loading") { DhanProLoadingBox() }
         } else if (filtered.isEmpty()) {
-            item {
+            item(key = "mm_empty", contentType = "empty") {
                 DhanProEmptyState(
                     icon = Icons.Rounded.Hub,
                     title = if (selectedFolderId == null) "Belum ada Mind Map" else "Folder ini masih kosong",
@@ -248,8 +252,12 @@ private fun MindMapFolderBrowser(
                 )
             }
         } else {
-            items(filtered, key = { it.id }) { mm ->
-                val folder = folders.firstOrNull { it.id == mm.folderId }
+            items(
+                items = filtered,
+                key = { it.id },
+                contentType = { "mindmap_card" },
+            ) { mm ->
+                val folder = folderById[mm.folderId]
                 var menuExpanded by remember { mutableStateOf(false) }
 
                 BentoCard(
@@ -323,7 +331,7 @@ private fun MindMapFolderBrowser(
             }
         }
 
-        item {
+        item(key = "mm_footer", contentType = "footer") {
             DhanProFooter()
         }
     }
@@ -427,12 +435,13 @@ private fun MindMapCanvasView(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, semantic.border),
+            color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.82f else 0.88f),
+            border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .dhanProGlassSheen(isDark = semantic.isDark)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -503,7 +512,7 @@ private fun MindMapCanvasView(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .dhanProGrainOverlay(isDark = semantic.isDark, alpha = 0.45f)
                 .pointerInput(mindMap.id) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
@@ -516,7 +525,7 @@ private fun MindMapCanvasView(
                 DhanProLoadingBox(modifier = Modifier.align(Alignment.Center))
             } else {
                 val dotColor = semantic.border
-                val nodeById = nodes.associateBy { it.id }
+                val nodeById = remember(nodes) { nodes.associateBy { it.id } }
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val step = 28.dp.toPx() * zoom
@@ -569,9 +578,9 @@ private fun MindMapCanvasView(
                         val nodeW = if (node.rootNode) (156 * zoom).dp else (136 * zoom).dp
                         val nodeH = (52 * zoom).dp
 
-                        val screenX = widthPx / 2f + panX + with(density) { pos.first.toFloat().dp.toPx() } * zoom -
+                        val baseX = widthPx / 2f + with(density) { pos.first.toFloat().dp.toPx() } * zoom -
                             with(density) { (nodeW / 2).toPx() }
-                        val screenY = heightPx / 2f + panY + with(density) { pos.second.toFloat().dp.toPx() } * zoom -
+                        val baseY = heightPx / 2f + with(density) { pos.second.toFloat().dp.toPx() } * zoom -
                             with(density) { (nodeH / 2).toPx() }
 
                         var dragDx by remember(node.id, node.posX) { mutableStateOf(0.0) }
@@ -579,18 +588,16 @@ private fun MindMapCanvasView(
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (node.rootNode) accent else MaterialTheme.colorScheme.surface,
+                            color = if (node.rootNode) accent else dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.86f else 0.90f),
                             border = BorderStroke(
                                 width = if (isSelected) 2.5.dp else 1.5.dp,
                                 color = if (node.rootNode) Color.White.copy(alpha = 0.9f) else accent,
                             ),
                             shadowElevation = if (isSelected) 4.dp else 1.dp,
                             modifier = Modifier
-                                .offset {
-                                    IntOffset(
-                                        (screenX + with(density) { dragDx.toFloat().dp.toPx() } * zoom).roundToInt(),
-                                        (screenY + with(density) { dragDy.toFloat().dp.toPx() } * zoom).roundToInt(),
-                                    )
+                                .graphicsLayer {
+                                    translationX = baseX + panX + (dragDx.toFloat() * density.density * zoom)
+                                    translationY = baseY + panY + (dragDy.toFloat() * density.density * zoom)
                                 }
                                 .width(nodeW)
                                 .clip(RoundedCornerShape(50))
@@ -632,15 +639,16 @@ private fun MindMapCanvasView(
             }
         }
 
-        // Bottom Selected Node Action Bar
+        // Bottom Selected Node Action Bar (Frosted Glass)
         if (selectedNode != null) {
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantic.border),
+                color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.84f else 0.90f),
+                border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .dhanProGlassSheen(isDark = semantic.isDark)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,

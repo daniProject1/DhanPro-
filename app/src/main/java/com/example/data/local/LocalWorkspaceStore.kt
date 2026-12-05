@@ -18,10 +18,13 @@ import com.example.data.model.TodoItem
 import com.example.data.model.TodoPriority
 import com.example.data.model.WorkspaceFolder
 import com.google.firebase.Timestamp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -53,18 +56,44 @@ private data class WorkspaceSnapshot(
 
 class LocalWorkspaceStore(private val context: Context) {
     private val mutex = Mutex()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val flows = mutableMapOf<String, MutableStateFlow<WorkspaceSnapshot>>()
+    private val loadedUsers = mutableSetOf<String>()
 
     private fun safeFileName(userId: String): String {
         val sanitized = userId.replace(Regex("[^A-Za-z0-9_-]"), "_")
         return "dhanpro_workspace_${sanitized}.json"
     }
 
-    private fun getOrLoadFlow(userId: String): MutableStateFlow<WorkspaceSnapshot> {
+    private fun getOrCreateFlow(userId: String): MutableStateFlow<WorkspaceSnapshot> {
         synchronized(flows) {
             return flows.getOrPut(userId) {
-                MutableStateFlow(readSnapshotFromDisk(userId))
+                MutableStateFlow(WorkspaceSnapshot())
             }
+        }
+    }
+
+    private fun getOrLoadFlow(userId: String): MutableStateFlow<WorkspaceSnapshot> {
+        val flow = getOrCreateFlow(userId)
+        val needsLoad = synchronized(loadedUsers) { userId !in loadedUsers }
+        if (needsLoad) {
+            ioScope.launch {
+                mutex.withLock {
+                    ensureLoadedLocked(userId)
+                }
+            }
+        }
+        return flow
+    }
+
+    private suspend fun ensureLoadedLocked(userId: String) {
+        val alreadyLoaded = synchronized(loadedUsers) { userId in loadedUsers }
+        if (alreadyLoaded) return
+        val diskSnapshot = withContext(Dispatchers.IO) { readSnapshotFromDisk(userId) }
+        val flow = getOrCreateFlow(userId)
+        flow.value = diskSnapshot
+        synchronized(loadedUsers) {
+            loadedUsers.add(userId)
         }
     }
 
@@ -73,7 +102,8 @@ class LocalWorkspaceStore(private val context: Context) {
         transform: (WorkspaceSnapshot) -> WorkspaceSnapshot,
     ) {
         mutex.withLock {
-            val flow = getOrLoadFlow(userId)
+            ensureLoadedLocked(userId)
+            val flow = getOrCreateFlow(userId)
             val updated = transform(flow.value)
             flow.value = updated
             writeSnapshotToDisk(userId, updated)
@@ -85,7 +115,8 @@ class LocalWorkspaceStore(private val context: Context) {
         transform: (WorkspaceSnapshot) -> WorkspaceSnapshot,
     ) {
         mutex.withLock {
-            val flow = getOrLoadFlow(userId)
+            ensureLoadedLocked(userId)
+            val flow = getOrCreateFlow(userId)
             val updated = transform(flow.value)
             if (updated != flow.value) {
                 flow.value = updated

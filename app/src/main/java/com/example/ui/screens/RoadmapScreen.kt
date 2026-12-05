@@ -74,12 +74,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.data.firebase.UiState
 import com.example.data.model.ChecklistEntry
@@ -98,9 +98,12 @@ import com.example.ui.components.FolderManagerBar
 import com.example.ui.components.MoveToFolderDialog
 import com.example.ui.components.SectionEyebrow
 import com.example.ui.components.StatusPillBadge
+import com.example.ui.components.dhanProGlassBorderBrush
+import com.example.ui.components.dhanProGlassContainerColor
+import com.example.ui.components.dhanProGlassSheen
+import com.example.ui.components.dhanProGrainOverlay
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.LocalDhanProColors
-import kotlin.math.roundToInt
 
 @Composable
 fun RoadmapScreen(
@@ -188,13 +191,14 @@ private fun RoadmapFolderBrowser(
         if (selectedFolderId == null) roadmaps else roadmaps.filter { it.folderId == selectedFolderId }
     }
     val countsByFolder = remember(roadmaps) { roadmaps.groupingBy { it.folderId }.eachCount() }
+    val folderById = remember(folders) { folders.associateBy { it.id } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
+        item(key = "roadmap_header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -222,7 +226,7 @@ private fun RoadmapFolderBrowser(
             }
         }
 
-        item {
+        item(key = "roadmap_folders", contentType = "folders") {
             FolderManagerBar(
                 module = FolderModule.ROADMAP,
                 folders = folders,
@@ -237,13 +241,13 @@ private fun RoadmapFolderBrowser(
         }
 
         if (error != null) {
-            item { DhanProErrorBanner(error) }
+            item(key = "roadmap_error", contentType = "error") { DhanProErrorBanner(error) }
         }
 
         if (isLoading && roadmaps.isEmpty()) {
-            item { DhanProLoadingBox() }
+            item(key = "roadmap_loading", contentType = "loading") { DhanProLoadingBox() }
         } else if (filteredRoadmaps.isEmpty()) {
-            item {
+            item(key = "roadmap_empty", contentType = "empty") {
                 DhanProEmptyState(
                     icon = Icons.Rounded.Route,
                     title = if (selectedFolderId == null) "Belum ada Learning Roadmap" else "Folder ini masih kosong",
@@ -254,8 +258,12 @@ private fun RoadmapFolderBrowser(
                 )
             }
         } else {
-            items(filteredRoadmaps, key = { it.id }) { roadmap ->
-                val folder = folders.firstOrNull { it.id == roadmap.folderId }
+            items(
+                items = filteredRoadmaps,
+                key = { it.id },
+                contentType = { "roadmap_card" },
+            ) { roadmap ->
+                val folder = folderById[roadmap.folderId]
                 var menuExpanded by remember { mutableStateOf(false) }
 
                 BentoCard(
@@ -388,7 +396,7 @@ private fun RoadmapFolderBrowser(
             }
         }
 
-        item {
+        item(key = "roadmap_footer", contentType = "footer") {
             DhanProFooter()
         }
     }
@@ -446,14 +454,15 @@ private fun RoadmapCanvasView(
     var detailNode by remember { mutableStateOf<RoadmapNode?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Header Bar
+        // Header Bar (Frosted Glass)
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, semantic.border),
+            color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.82f else 0.88f),
+            border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .dhanProGlassSheen(isDark = semantic.isDark)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -524,12 +533,12 @@ private fun RoadmapCanvasView(
             Box(modifier = Modifier.padding(12.dp)) { DhanProErrorBanner(error) }
         }
 
-        // Interactive Canvas
+        // Interactive Canvas with Grain Texture
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .dhanProGrainOverlay(isDark = semantic.isDark, alpha = 0.45f)
                 .pointerInput(roadmap.id) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
@@ -559,8 +568,9 @@ private fun RoadmapCanvasView(
                 val primaryColor = MaterialTheme.colorScheme.primary
                 val completedPathColor = semantic.success
                 val dotColor = semantic.border
+                val nodeById = remember(nodes) { nodes.associateBy { it.id } }
 
-                // Grid & Curved Bezier Milestone Path Connectors (Ref #1 & #7)
+                // Grid & Curved Bezier Milestone Path Connectors
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val step = 28.dp.toPx() * zoom
                     val startX = (panX % step)
@@ -577,10 +587,8 @@ private fun RoadmapCanvasView(
 
                     val centerOffsetX = size.width / 2f + panX
                     val topOffsetY = panY
-                    val cardHalfW = with(density) { 96.dp.toPx() } * zoom
                     val cardH = with(density) { 94.dp.toPx() } * zoom
 
-                    val nodeById = nodes.associateBy { it.id }
                     nodes.forEach { node ->
                         val pid = node.parentId ?: return@forEach
                         val parent = nodeById[pid] ?: return@forEach
@@ -601,7 +609,6 @@ private fun RoadmapCanvasView(
                             node.statusEnum == RoadmapNodeStatus.COMPLETED
                         val edgeColor = if (isCompletedEdge) completedPathColor else primaryColor
 
-                        // Soft outer track glow + crisp path stroke
                         drawPath(
                             path = path,
                             color = edgeColor.copy(alpha = 0.16f),
@@ -614,19 +621,18 @@ private fun RoadmapCanvasView(
                         )
                         drawCircle(color = edgeColor, radius = 4.5.dp.toPx() * zoom, center = Offset(cx, cy))
                     }
-                    if (cardHalfW < 0f) Unit
                 }
 
-                // Draggable Milestone Node Cards with Status Medallions (Ref #1 & #7)
+                // Draggable Milestone Node Cards using GPU graphicsLayer translation (zero relayout on pan/drag)
                 androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val widthPx = with(density) { maxWidth.toPx() }
                     val cardWidthDp = (196 * zoom).dp
+                    val halfCardWidthPx = with(density) { (cardWidthDp / 2).toPx() }
 
                     nodes.forEach { node ->
                         val pos = localPositions[node.id] ?: (node.posX to node.posY)
-                        val screenX = widthPx / 2f + panX + with(density) { pos.first.toFloat().dp.toPx() } * zoom -
-                            with(density) { (cardWidthDp / 2).toPx() }
-                        val screenY = panY + with(density) { pos.second.toFloat().dp.toPx() } * zoom
+                        val baseX = widthPx / 2f + with(density) { pos.first.toFloat().dp.toPx() } * zoom - halfCardWidthPx
+                        val baseY = with(density) { pos.second.toFloat().dp.toPx() } * zoom
 
                         val status = node.statusEnum
                         val (badgeTextColor, badgeBg) = when (status) {
@@ -640,7 +646,7 @@ private fun RoadmapCanvasView(
 
                         Surface(
                             shape = RoundedCornerShape((18 * zoom).dp),
-                            color = MaterialTheme.colorScheme.surface,
+                            color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.86f else 0.90f),
                             border = BorderStroke(
                                 width = if (status == RoadmapNodeStatus.NOT_STARTED) 1.dp else 1.75.dp,
                                 color = when (status) {
@@ -651,11 +657,9 @@ private fun RoadmapCanvasView(
                             ),
                             shadowElevation = if (status == RoadmapNodeStatus.IN_PROGRESS) 4.dp else 2.dp,
                             modifier = Modifier
-                                .offset {
-                                    IntOffset(
-                                        (screenX + with(density) { dragOffsetX.toFloat().dp.toPx() } * zoom).roundToInt(),
-                                        (screenY + with(density) { dragOffsetY.toFloat().dp.toPx() } * zoom).roundToInt(),
-                                    )
+                                .graphicsLayer {
+                                    translationX = baseX + panX + (dragOffsetX.toFloat() * density.density * zoom)
+                                    translationY = baseY + panY + (dragOffsetY.toFloat() * density.density * zoom)
                                 }
                                 .width(cardWidthDp)
                                 .clip(RoundedCornerShape((18 * zoom).dp))

@@ -130,6 +130,30 @@ class AiAssistantRepository(
         createRoadmapModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
     }
 
+    private fun ensureAiReady(): Boolean {
+        if (rawDb == null) return false
+        return true
+    }
+
+    private fun friendlyAiError(e: Exception): Exception {
+        val raw = e.message.orEmpty()
+        val lower = raw.lowercase()
+        val msg = when {
+            rawDb == null || "default firebaseapp is not initialized" in lower ->
+                "Layanan Gemini AI belum aktif pada build APK ini karena konfigurasi Firebase belum terpasang."
+            "app check" in lower || "403" in lower ->
+                "Akses Gemini AI ditolak App Check (403). Pastikan token App Check atau reCAPTCHA Firebase sudah terdaftar."
+            "timeout" in lower || e is RequestTimeoutException ->
+                "Koneksi ke Gemini AI melebihi batas waktu. Periksa jaringan internet Anda lalu coba lagi."
+            "quota" in lower || "429" in lower || "resource" in lower || e is QuotaExceededException ->
+                "Batas kuota permintaan Gemini AI sementara tercapai. Tunggu beberapa saat lalu coba lagi."
+            "network" in lower || "unable to resolve host" in lower || "unavailable" in lower ->
+                "Tidak dapat terhubung ke server Gemini AI. Periksa koneksi internet Anda."
+            else -> e.localizedMessage ?: "Gagal menghubungi Gemini AI. Silakan coba lagi."
+        }
+        return IllegalStateException(msg, e)
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) {
             return true
@@ -249,6 +273,11 @@ class AiAssistantRepository(
         if (cleanPrompt.isEmpty()) {
             return Result.failure(IllegalArgumentException("Pesan tidak boleh kosong."))
         }
+        if (!ensureAiReady()) {
+            return Result.failure(
+                IllegalStateException("Gemini AI memerlukan konfigurasi Firebase yang valid pada build aplikasi ini.")
+            )
+        }
 
         return try {
             val isLocal = isOfflineLocalUser(userId)
@@ -339,7 +368,7 @@ class AiAssistantRepository(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI chat turn failed", e)
-            Result.failure(e)
+            Result.failure(friendlyAiError(e))
         }
     }
 
@@ -347,6 +376,11 @@ class AiAssistantRepository(
         roadmapTitle: String,
         sourceContent: String,
     ): Result<List<GeneratedRoadmapStep>> {
+        if (!ensureAiReady()) {
+            return Result.failure(
+                IllegalStateException("Gemini AI memerlukan konfigurasi Firebase yang valid pada build aplikasi ini.")
+            )
+        }
         return try {
             val prompt = "Ubah materi berikut menjadi langkah-langkah Learning Roadmap terstruktur " +
                 "berjudul '$roadmapTitle' (4 sampai 7 tahap berurutan dalam Bahasa Indonesia).\n\nMateri:\n$sourceContent"
@@ -379,7 +413,7 @@ class AiAssistantRepository(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to extract structured roadmap JSON", e)
-            Result.failure(e)
+            Result.failure(friendlyAiError(e))
         }
     }
 }

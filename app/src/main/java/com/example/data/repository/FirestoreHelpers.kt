@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal fun requireAuthenticatedUid(auth: FirebaseAuth?, expectedUserId: String? = null): String {
     val uid = auth?.currentUser?.uid
@@ -32,12 +33,14 @@ internal suspend fun Task<Void>.awaitWrite(
     operationType: OperationType,
     path: String,
 ) {
+    addOnFailureListener { err ->
+        handleFirestoreError(err, operationType, path)
+    }
     if (isOnline) {
-        await()
-    } else {
-        // Offline writes are persisted synchronously to Firestore's local cache and queued for sync
-        addOnFailureListener { err ->
-            handleFirestoreError(err, operationType, path)
+        // Wait briefly for server ACK / fast permission-denied error; if network is flaky,
+        // Firestore's persistent local cache has already applied the mutation optimistically.
+        withTimeoutOrNull(3500L) {
+            await()
         }
     }
 }

@@ -132,66 +132,20 @@ fun DhanProShell(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= 840.dp
+    DhanProAmbientBackground(isDark = isDarkTheme) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 840.dp
 
-        if (isWide) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .width(274.dp)
-                        .fillMaxHeight(),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, semantic.border),
+            if (isWide) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    SidebarContent(
-                        currentPage = currentPage,
-                        userDisplayName = userDisplayName,
-                        userEmail = userEmail,
-                        isOnline = isOnline,
-                        isOfflineLocalMode = isOfflineLocalMode,
-                        themeMode = themeMode,
-                        hasActiveReminder = hasActiveReminder,
-                        onChangeThemeMode = onChangeThemeMode,
-                        onSelect = onNavigate,
-                        onOpenReminders = onOpenReminders,
-                        onOpenWelcomeNotice = onOpenWelcomeNotice,
-                        onSignOutOrSwitchToGoogle = onSignOutOrSwitchToGoogle,
+                    Surface(
                         modifier = Modifier
-                            .statusBarsPadding()
-                            .windowInsetsPadding(WindowInsets.navigationBars),
-                    )
-                }
-
-                Scaffold(
-                    modifier = Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .statusBarsPadding()
-                            .windowInsetsPadding(WindowInsets.navigationBars),
-                    ) {
-                        content(true)
-                    }
-                }
-            }
-        } else {
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                gesturesEnabled = currentPage != DhanProPage.ROADMAP && currentPage != DhanProPage.MIND_MAP,
-                drawerContent = {
-                    ModalDrawerSheet(
-                        modifier = Modifier.width(304.dp),
-                        drawerContainerColor = MaterialTheme.colorScheme.surface,
+                            .width(274.dp)
+                            .fillMaxHeight(),
+                        color = dhanProGlassContainerColor(alpha = if (isDarkTheme) 0.80f else 0.86f),
+                        border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
                     ) {
                         SidebarContent(
                             currentPage = currentPage,
@@ -202,37 +156,85 @@ fun DhanProShell(
                             themeMode = themeMode,
                             hasActiveReminder = hasActiveReminder,
                             onChangeThemeMode = onChangeThemeMode,
-                            onSelect = { page ->
-                                scope.launch { drawerState.close() }
-                                onNavigate(page)
-                            },
-                            onOpenReminders = {
-                                scope.launch { drawerState.close() }
-                                onOpenReminders()
-                            },
-                            onOpenWelcomeNotice = {
-                                scope.launch { drawerState.close() }
-                                onOpenWelcomeNotice()
-                            },
-                            onSignOutOrSwitchToGoogle = {
-                                scope.launch { drawerState.close() }
-                                onSignOutOrSwitchToGoogle()
-                            },
-                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                            onSelect = onNavigate,
+                            onOpenReminders = onOpenReminders,
+                            onOpenWelcomeNotice = onOpenWelcomeNotice,
+                            onSignOutOrSwitchToGoogle = onSignOutOrSwitchToGoogle,
+                            modifier = Modifier
+                                .dhanProGlassSheen(isDark = isDarkTheme)
+                                .statusBarsPadding()
+                                .windowInsetsPadding(WindowInsets.navigationBars),
                         )
                     }
-                },
-            ) {
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = {
-                        Column {
-                            TopAppBar(
-                                colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                                ),
+
+                    Scaffold(
+                        modifier = Modifier.weight(1f),
+                        containerColor = Color.Transparent,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .statusBarsPadding()
+                                .windowInsetsPadding(WindowInsets.navigationBars),
+                        ) {
+                            content(true)
+                        }
+                    }
+                }
+            } else {
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = currentPage != DhanProPage.ROADMAP && currentPage != DhanProPage.MIND_MAP,
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            modifier = Modifier.width(304.dp),
+                            drawerContainerColor = dhanProGlassContainerColor(alpha = if (isDarkTheme) 0.88f else 0.92f),
+                        ) {
+                            SidebarContent(
+                                currentPage = currentPage,
+                                userDisplayName = userDisplayName,
+                                userEmail = userEmail,
+                                isOnline = isOnline,
+                                isOfflineLocalMode = isOfflineLocalMode,
+                                themeMode = themeMode,
+                                hasActiveReminder = hasActiveReminder,
+                                onChangeThemeMode = onChangeThemeMode,
+                                onSelect = { page ->
+                                    scope.launch { drawerState.close() }
+                                    onNavigate(page)
+                                },
+                                onOpenReminders = {
+                                    scope.launch { drawerState.close() }
+                                    onOpenReminders()
+                                },
+                                onOpenWelcomeNotice = {
+                                    scope.launch { drawerState.close() }
+                                    onOpenWelcomeNotice()
+                                },
+                                onSignOutOrSwitchToGoogle = {
+                                    scope.launch { drawerState.close() }
+                                    onSignOutOrSwitchToGoogle()
+                                },
+                                modifier = Modifier
+                                    .dhanProGlassSheen(isDark = isDarkTheme)
+                                    .windowInsetsPadding(WindowInsets.navigationBars),
+                            )
+                        }
+                    },
+                ) {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        topBar = {
+                            Column(modifier = Modifier.dhanProGrainOverlay(isDark = isDarkTheme, alpha = 0.30f)) {
+                                TopAppBar(
+                                    colors = TopAppBarDefaults.topAppBarColors(
+                                        containerColor = dhanProGlassContainerColor(alpha = if (isDarkTheme) 0.82f else 0.88f),
+                                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
                                 navigationIcon = {
                                     IconButton(
                                         onClick = { scope.launch { drawerState.open() } },
@@ -326,6 +328,7 @@ fun DhanProShell(
         }
     }
 }
+}
 
 @Composable
 private fun FloatingDockBottomBar(
@@ -346,17 +349,18 @@ private fun FloatingDockBottomBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Pill Navigation Dock (Reference #2 & #4)
+            // Pill Navigation Dock (Frosted Glass + Subtle Grain)
             Surface(
                 shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantic.border),
-                shadowElevation = 6.dp,
+                color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.82f else 0.88f),
+                border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
+                shadowElevation = 8.dp,
                 modifier = Modifier.weight(1f),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .dhanProGlassSheen(isDark = semantic.isDark, grainAlpha = 0.32f)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -431,12 +435,15 @@ private fun FloatingDockBottomBar(
                 }
             }
 
-            // Detached Radiant AI Action Circle (Reference #2)
+            // Detached Radiant AI Action Circle (Glass Rim + Micro-Grain)
             val aiSelected = currentPage == DhanProPage.AI_CHAT
             Surface(
                 shape = CircleShape,
-                shadowElevation = 6.dp,
-                border = if (aiSelected) BorderStroke(2.dp, Color.White) else null,
+                shadowElevation = 8.dp,
+                border = BorderStroke(
+                    width = if (aiSelected) 2.dp else 1.2.dp,
+                    color = Color.White.copy(alpha = if (aiSelected) 0.95f else 0.45f),
+                ),
                 modifier = Modifier
                     .size(54.dp)
                     .minimumInteractiveComponentSize()
@@ -454,7 +461,8 @@ private fun FloatingDockBottomBar(
                                     Color(0xFF7C3AED),
                                 )
                             )
-                        ),
+                        )
+                        .dhanProGrainOverlay(isDark = true, alpha = 0.28f),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

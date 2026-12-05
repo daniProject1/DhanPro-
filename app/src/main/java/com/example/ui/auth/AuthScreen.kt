@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -56,12 +57,17 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.ui.components.BentoCard
+import com.example.ui.components.DhanProAmbientBackground
 import com.example.ui.components.DhanProFooter
 import com.example.ui.components.DhanProWelcomeNoticeCard
 import com.example.ui.components.SectionEyebrow
 import com.example.ui.components.ThemeToggleIconButton
+import com.example.ui.components.dhanProGlassBorderBrush
+import com.example.ui.components.dhanProGlassContainerColor
 import com.example.ui.theme.LocalDhanProColors
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -89,13 +95,19 @@ fun attemptAutoSignIn(
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope,
+    isOnline: Boolean = true,
 ) {
     if (FirebaseApp.getApps(context).isEmpty()) {
         onUnauthenticated()
         return
     }
+    // Cached Firebase Auth session works offline too.
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
+        return
+    }
+    if (!isOnline) {
+        onUnauthenticated()
         return
     }
     val clientId = resolveDefaultWebClientId(context) ?: run {
@@ -133,9 +145,14 @@ fun onGoogleSignInClicked(
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {},
+    isOnline: Boolean = true,
 ) {
     if (FirebaseApp.getApps(context).isEmpty()) {
         onAuthError("Konfigurasi Firebase belum tersedia pada build ini. Gunakan Mode Offline untuk memakai seluruh aplikasi secara lokal.")
+        return
+    }
+    if (!isOnline) {
+        onAuthError("Perangkat sedang offline. Sambungkan internet untuk login Google, atau pilih Mode Offline (Penyimpanan Lokal).")
         return
     }
     val clientId = resolveDefaultWebClientId(context) ?: run {
@@ -164,9 +181,29 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credentials found: ${e.message}", e)
+            onAuthError("Akun Google belum ditemukan di perangkat ini. Pastikan Anda sudah login Google di setelan perangkat atau gunakan Mode Offline.")
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "CredentialManager error during sign-in", e)
+            val msg = e.errorMessage?.toString().orEmpty()
+            val friendly = when {
+                msg.contains("network", ignoreCase = true) ->
+                    "Koneksi internet tidak stabil saat menghubungi Google Sign-In. Coba lagi atau gunakan Mode Offline."
+                msg.contains("developer", ignoreCase = true) || msg.contains("10:", ignoreCase = true) ->
+                    "Konfigurasi SHA-1 / OAuth aplikasi belum terdaftar untuk build ini. Anda tetap bisa memakai Mode Offline."
+                else -> "Gagal masuk dengan Google. Coba lagi atau gunakan Mode Offline."
+            }
+            onAuthError(friendly)
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Gagal masuk dengan Google")
+            val raw = e.localizedMessage.orEmpty()
+            val friendly = if (raw.contains("network", ignoreCase = true)) {
+                "Gagal terhubung ke server Google. Periksa koneksi Anda atau gunakan Mode Offline."
+            } else {
+                raw.ifBlank { "Gagal masuk dengan Google." }
+            }
+            onAuthError(friendly)
         }
     }
 }
@@ -212,34 +249,51 @@ fun AuthScreen(
             onAuthSuccess = onAuthSuccess,
             onUnauthenticated = {},
             scope = scope,
+            isOnline = isOnline,
         )
     }
 
     val dotColor = semantic.border
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        // Subtle architectural dot grid atmosphere
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val step = 28.dp.toPx()
-            var x = step * 0.5f
-            while (x < size.width) {
-                var y = step * 0.5f
-                while (y < size.height) {
-                    drawCircle(
-                        color = dotColor.copy(alpha = 0.65f),
-                        radius = 1.2.dp.toPx(),
-                        center = Offset(x, y),
-                    )
-                    y += step
-                }
-                x += step
-            }
-        }
+    DhanProAmbientBackground(isDark = isDarkTheme) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            // Cached architectural dot grid atmosphere (zero per-frame recalculation)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val step = 28.dp.toPx()
+                        val radius = 1.2.dp.toPx()
+                        val color = dotColor.copy(alpha = 0.55f)
+                        val canvasWidth = size.width
+                        val canvasHeight = size.height
+                        val offsets = buildList {
+                            var x = step * 0.5f
+                            while (x < canvasWidth) {
+                                var y = step * 0.5f
+                                while (y < canvasHeight) {
+                                    add(Offset(x, y))
+                                    y += step
+                                }
+                                x += step
+                            }
+                        }
+                        onDrawBehind {
+                            for (offset in offsets) {
+                                drawCircle(
+                                    color = color,
+                                    radius = radius,
+                                    center = offset,
+                                )
+                            }
+                        }
+                    },
+            )
 
         Column(
             modifier = Modifier
@@ -409,6 +463,7 @@ fun AuthScreen(
                             onAuthCancelled = {
                                 isLoading = false
                             },
+                            isOnline = isOnline,
                         )
                     },
                     enabled = !isLoading,
@@ -440,7 +495,10 @@ fun AuthScreen(
                     onClick = onEnterOfflineMode,
                     enabled = !isLoading,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, semantic.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = dhanProGlassContainerColor(alpha = if (isDarkTheme) 0.65f else 0.72f),
+                    ),
+                    border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -464,6 +522,7 @@ fun AuthScreen(
                 DhanProFooter()
             }
         }
+    }
     }
 }
 

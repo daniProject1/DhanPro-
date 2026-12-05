@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.firebase.UiState
 import com.example.data.model.ChecklistEntry
 import com.example.data.model.FolderModule
@@ -174,6 +175,7 @@ fun NotesScreen(
         notes.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
     }
     val countsByFolder = remember(notes) { notes.groupingBy { it.folderId }.eachCount() }
+    val folderNamesById = remember(folders) { folders.associate { it.id to it.name } }
 
     val filteredNotes = remember(notes, selectedFolderId, searchQuery, selectedCategory) {
         notes.filter { note ->
@@ -196,7 +198,7 @@ fun NotesScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "notes_header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -227,7 +229,7 @@ fun NotesScreen(
             }
         }
 
-        item {
+        item(key = "notes_folders", contentType = "folders") {
             FolderManagerBar(
                 module = FolderModule.NOTE,
                 folders = folders,
@@ -241,7 +243,7 @@ fun NotesScreen(
             )
         }
 
-        item {
+        item(key = "notes_search", contentType = "search") {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -263,9 +265,9 @@ fun NotesScreen(
         }
 
         if (categories.isNotEmpty()) {
-            item {
+            item(key = "notes_categories", contentType = "categories") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
+                    item(key = "cat_all") {
                         FilterChip(
                             selected = selectedCategory == null,
                             onClick = { selectedCategory = null },
@@ -287,13 +289,13 @@ fun NotesScreen(
 
         val err = (notesState as? UiState.Error)?.message ?: (foldersState as? UiState.Error)?.message
         if (err != null) {
-            item { DhanProErrorBanner(err) }
+            item(key = "notes_error", contentType = "error") { DhanProErrorBanner(err) }
         }
 
         if (notesState is UiState.Loading && notes.isEmpty()) {
-            item { DhanProLoadingBox() }
+            item(key = "notes_loading", contentType = "loading") { DhanProLoadingBox() }
         } else if (filteredNotes.isEmpty()) {
-            item {
+            item(key = "notes_empty", contentType = "empty") {
                 DhanProEmptyState(
                     icon = Icons.Rounded.Description,
                     title = if (notes.isEmpty()) "Belum ada catatan pribadi" else "Tidak ada catatan yang cocok",
@@ -307,17 +309,21 @@ fun NotesScreen(
             }
         } else {
             if (pinnedNotes.isNotEmpty()) {
-                item {
+                item(key = "notes_pinned_header", contentType = "section_title") {
                     Text(
                         text = "Disematkan",
                         style = MaterialTheme.typography.titleSmall,
                         color = semantic.mutedText,
                     )
                 }
-                items(pinnedNotes, key = { "pin_${it.id}" }) { note ->
+                items(
+                    items = pinnedNotes,
+                    key = { "pin_${it.id}" },
+                    contentType = { "note_card" },
+                ) { note ->
                     NoteNotebookCard(
                         note = note,
-                        folderName = folders.firstOrNull { it.id == note.folderId }?.name,
+                        folderName = folderNamesById[note.folderId],
                         onClick = { readerNoteId = note.id },
                         onTogglePin = { onTogglePin(note.id, !note.pinned) },
                         onMove = { moveTarget = note },
@@ -328,7 +334,7 @@ fun NotesScreen(
 
             if (regularNotes.isNotEmpty()) {
                 if (pinnedNotes.isNotEmpty()) {
-                    item {
+                    item(key = "notes_regular_header", contentType = "section_title") {
                         Text(
                             text = "Semua Catatan",
                             style = MaterialTheme.typography.titleSmall,
@@ -336,10 +342,14 @@ fun NotesScreen(
                         )
                     }
                 }
-                items(regularNotes, key = { it.id }) { note ->
+                items(
+                    items = regularNotes,
+                    key = { it.id },
+                    contentType = { "note_card" },
+                ) { note ->
                     NoteNotebookCard(
                         note = note,
-                        folderName = folders.firstOrNull { it.id == note.folderId }?.name,
+                        folderName = folderNamesById[note.folderId],
                         onClick = { readerNoteId = note.id },
                         onTogglePin = { onTogglePin(note.id, !note.pinned) },
                         onMove = { moveTarget = note },
@@ -349,7 +359,7 @@ fun NotesScreen(
             }
         }
 
-        item {
+        item(key = "notes_footer", contentType = "footer") {
             DhanProFooter()
         }
     }
@@ -358,7 +368,7 @@ fun NotesScreen(
     if (readerNote != null) {
         FullNoteReaderDialog(
             note = readerNote,
-            folderName = folders.firstOrNull { it.id == readerNote.folderId }?.name,
+            folderName = folderNamesById[readerNote.folderId],
             onDismiss = { readerNoteId = null },
             onEdit = {
                 readerNoteId = null
@@ -526,10 +536,18 @@ private fun NoteNotebookCard(
             }
 
             if (note.imagePaths.isNotEmpty()) {
+                val context = LocalContext.current
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(note.imagePaths, key = { idx, path -> "${idx}_$path" }) { _, path ->
+                        val thumbRequest = remember(path, context) {
+                            ImageRequest.Builder(context)
+                                .data(File(path))
+                                .size(240)
+                                .crossfade(false)
+                                .build()
+                        }
                         AsyncImage(
-                            model = File(path),
+                            model = thumbRequest,
                             contentDescription = "Foto lampiran",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -904,9 +922,16 @@ private fun ExpandedNoteEditorDialog(
                     if (imagePaths.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             itemsIndexed(imagePaths, key = { idx, path -> "${idx}_$path" }) { idx, path ->
+                                val previewRequest = remember(path, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(File(path))
+                                        .size(280)
+                                        .crossfade(false)
+                                        .build()
+                                }
                                 Box {
                                     AsyncImage(
-                                        model = File(path),
+                                        model = previewRequest,
                                         contentDescription = "Foto terlampir",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier

@@ -12,11 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +78,7 @@ import com.example.ui.components.DhanProFooter
 import com.example.ui.components.DhanProLoadingBox
 import com.example.ui.components.SectionEyebrow
 import com.example.ui.components.StatusPillBadge
+import com.example.ui.components.dhanProGrainOverlay
 import com.example.ui.theme.HeroDarkEnd
 import com.example.ui.theme.HeroDarkMid
 import com.example.ui.theme.HeroDarkStart
@@ -122,18 +123,35 @@ fun ScheduleScreen(
         }
     }
 
+    val todayKey = remember { DateHelper.todayKey() }
     val todos = (todosState as? UiState.Success)?.data.orEmpty()
     val weekDays = remember(selectedDateKey) { DateHelper.weekStripFor(selectedDateKey) }
+    val weekDayCells = remember(weekDays) {
+        weekDays.map { (dateKey, dayShort) ->
+            Triple(
+                dateKey,
+                dayShort,
+                DateHelper.parseDateKey(dateKey).get(Calendar.DAY_OF_MONTH).toString(),
+            )
+        }
+    }
+    val pendingDatesSet = remember(todos) {
+        todos.asSequence().filter { !it.completed }.map { it.dateKey }.toHashSet()
+    }
     val dayTodos = remember(todos, selectedDateKey) {
         todos.filter { it.dateKey == selectedDateKey }
     }
+    val activeDateLabel = remember(selectedDateKey) { DateHelper.formatShort(selectedDateKey) }
+    val doneToday = remember(dayTodos) { dayTodos.count { it.completed } }
+    val dayRate = if (dayTodos.isEmpty()) 0 else (doneToday * 100) / dayTodos.size
+    val firstActiveIdx = remember(dayTodos) { dayTodos.indexOfFirst { !it.completed } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "schedule_header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -143,7 +161,7 @@ fun ScheduleScreen(
                     SectionEyebrow(text = "Perencanaan Harian")
                     Text("Jadwal & To-Do", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        text = "Tanggal aktif: ${DateHelper.formatShort(selectedDateKey)}",
+                        text = "Tanggal aktif: $activeDateLabel",
                         style = MaterialTheme.typography.bodySmall,
                         color = semantic.mutedText,
                     )
@@ -175,19 +193,18 @@ fun ScheduleScreen(
             }
         }
 
-        // Editorial Dark/Indigo Week Header + Completion Ring (Ref #5 & #8)
-        item {
-            val doneToday = dayTodos.count { it.completed }
-            val dayRate = if (dayTodos.isEmpty()) 0 else (doneToday * 100) / dayTodos.size
+        // Editorial Dark/Indigo Week Header + Completion Ring + Tactile Grain
+        item(key = "schedule_week_hero", contentType = "week_hero") {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Brush.linearGradient(colors = listOf(HeroDarkStart, HeroDarkMid, HeroDarkEnd)))
+                        .dhanProGrainOverlay(isDark = true, alpha = 0.42f)
                         .padding(16.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -198,7 +215,7 @@ fun ScheduleScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = DateHelper.formatShort(selectedDateKey),
+                                    text = activeDateLabel,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -235,7 +252,7 @@ fun ScheduleScreen(
                                     tint = Color.White,
                                 )
                             }
-                            TextButton(onClick = { selectedDateKey = DateHelper.todayKey() }) {
+                            TextButton(onClick = { selectedDateKey = todayKey }) {
                                 Text("Minggu Ini", style = MaterialTheme.typography.labelLarge, color = Color(0xFFA5B4FC))
                             }
                             IconButton(
@@ -254,10 +271,9 @@ fun ScheduleScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            weekDays.forEach { (dateKey, dayShort) ->
+                            weekDayCells.forEach { (dateKey, dayShort, dayNum) ->
                                 val isSelected = dateKey == selectedDateKey
-                                val dayNum = DateHelper.parseDateKey(dateKey).get(Calendar.DAY_OF_MONTH).toString()
-                                val hasPending = todos.any { it.dateKey == dateKey && !it.completed }
+                                val hasPending = dateKey in pendingDatesSet
 
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
@@ -308,24 +324,27 @@ fun ScheduleScreen(
 
         val err = (todosState as? UiState.Error)?.message
         if (err != null) {
-            item { DhanProErrorBanner(err) }
+            item(key = "schedule_error", contentType = "error") { DhanProErrorBanner(err) }
         }
 
         if (todosState is UiState.Loading && todos.isEmpty()) {
-            item { DhanProLoadingBox() }
+            item(key = "schedule_loading", contentType = "loading") { DhanProLoadingBox() }
         } else if (dayTodos.isEmpty()) {
-            item {
+            item(key = "schedule_empty", contentType = "empty") {
                 DhanProEmptyState(
                     icon = Icons.Rounded.CheckCircle,
-                    title = "Tidak ada jadwal untuk ${DateHelper.formatShort(selectedDateKey)}",
+                    title = "Tidak ada jadwal untuk $activeDateLabel",
                     subtitle = "Tambahkan slot waktu belajar atau daftar tugas harian Anda.",
                     actionLabel = "+ Tambah Jadwal",
                     onAction = { showAddDialog = true },
                 )
             }
         } else {
-            val firstActiveIdx = dayTodos.indexOfFirst { !it.completed }
-            itemsIndexed(dayTodos, key = { _, it -> it.id }) { index, todo ->
+            itemsIndexed(
+                items = dayTodos,
+                key = { _, it -> it.id },
+                contentType = { _, _ -> "todo_timeline_row" },
+            ) { index, todo ->
                 val priority = todo.priorityEnum
                 val isHighlighted = index == firstActiveIdx
                 val isLast = index == dayTodos.lastIndex
@@ -334,24 +353,42 @@ fun ScheduleScreen(
                     TodoPriority.MEDIUM -> semantic.warning to semantic.warningContainer
                     TodoPriority.LOW -> semantic.success to semantic.successContainer
                 }
-                val countdown = DateHelper.formatCountdownBadge(todo.deadlineDate)
-                val timeStart = todo.timeSlot.substringBefore("-").trim().ifBlank { todo.timeSlot }
+                val countdown = remember(todo.deadlineDate, todayKey) {
+                    DateHelper.formatCountdownBadge(todo.deadlineDate, todayKey)
+                }
+                val timeStart = remember(todo.timeSlot) {
+                    todo.timeSlot.substringBefore("-").trim().ifBlank { todo.timeSlot }
+                }
+                val railColor = if (todo.completed) semantic.success.copy(alpha = 0.45f) else semantic.border
 
-                // Vertical Timeline Stepper Row (Ref #10)
+                // Single-pass Vertical Timeline Stepper Row (drawBehind rail avoids IntrinsicSize.Min double-measure)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
+                        .drawBehind {
+                            if (!isLast) {
+                                val railX = 12.dp.toPx()
+                                val startY = 34.dp.toPx()
+                                val endY = size.height + 14.dp.toPx()
+                                if (endY > startY) {
+                                    drawLine(
+                                        color = railColor,
+                                        start = Offset(railX, startY),
+                                        end = Offset(railX, endY),
+                                        strokeWidth = 2.dp.toPx(),
+                                    )
+                                }
+                            }
+                        },
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Left Timeline Stepper Rail (o--◎--o)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    // Left Timeline Stepper Node (o--◎--o)
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
                         modifier = Modifier
                             .width(24.dp)
-                            .fillMaxHeight(),
+                            .padding(top = 14.dp),
                     ) {
-                        Spacer(Modifier.height(14.dp))
                         when {
                             todo.completed -> {
                                 Box(
@@ -390,18 +427,6 @@ fun ScheduleScreen(
                                         .border(2.dp, semantic.border, CircleShape),
                                 )
                             }
-                        }
-                        if (!isLast) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .weight(1f)
-                                    .padding(vertical = 4.dp)
-                                    .background(
-                                        if (todo.completed) semantic.success.copy(alpha = 0.45f)
-                                        else semantic.border
-                                    ),
-                            )
                         }
                     }
 
@@ -532,7 +557,7 @@ fun ScheduleScreen(
             }
         }
 
-        item {
+        item(key = "schedule_footer", contentType = "footer") {
             DhanProFooter()
         }
     }

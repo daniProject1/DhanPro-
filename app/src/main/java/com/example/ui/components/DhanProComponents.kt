@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,7 +95,13 @@ fun BentoCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val semantic = LocalDhanProColors.current
     val shape = RoundedCornerShape(16.dp)
+    val resolvedContainer = if (containerColor == MaterialTheme.colorScheme.surface) {
+        dhanProGlassContainerColor(containerColor)
+    } else {
+        containerColor.copy(alpha = if (containerColor.alpha >= 0.99f) 0.94f else containerColor.alpha)
+    }
     val cardModifier = if (onClick != null) {
         modifier
             .clip(shape)
@@ -105,8 +112,8 @@ fun BentoCard(
     Card(
         modifier = cardModifier,
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = resolvedContainer),
+        border = BorderStroke(1.dp, dhanProGlassBorderBrush(baseBorder = borderColor, accent = accentBarColor)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         if (accentBarColor != null) {
@@ -117,7 +124,12 @@ fun BentoCard(
                     .background(accentBarColor),
             )
         }
-        Column(content = content)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .dhanProGlassSheen(isDark = semantic.isDark),
+            content = content,
+        )
     }
 }
 
@@ -150,8 +162,8 @@ fun <T> SegmentedPillBar(
     val semantic = LocalDhanProColors.current
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = semantic.subtleSurface,
-        border = BorderStroke(1.dp, semantic.border),
+        color = dhanProGlassContainerColor(semantic.subtleSurface, alpha = if (semantic.isDark) 0.72f else 0.78f),
+        border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
         modifier = modifier,
     ) {
         Row(
@@ -162,8 +174,8 @@ fun <T> SegmentedPillBar(
                 val isSelected = option == selected
                 Surface(
                     shape = RoundedCornerShape(9.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    border = if (isSelected) BorderStroke(1.dp, semantic.border) else null,
+                    color = if (isSelected) dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.90f else 0.96f) else Color.Transparent,
+                    border = if (isSelected) BorderStroke(1.dp, dhanProGlassBorderBrush()) else null,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(9.dp))
@@ -198,8 +210,8 @@ fun ThemeToggleIconButton(
     val semantic = LocalDhanProColors.current
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = semantic.subtleSurface,
-        border = BorderStroke(1.dp, semantic.border),
+        color = dhanProGlassContainerColor(semantic.subtleSurface, alpha = if (isDark) 0.74f else 0.80f),
+        border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(10.dp))
@@ -236,8 +248,8 @@ fun ThemeModeSelectorRow(
     val semantic = LocalDhanProColors.current
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = semantic.subtleSurface,
-        border = BorderStroke(1.dp, semantic.border),
+        color = dhanProGlassContainerColor(semantic.subtleSurface, alpha = if (semantic.isDark) 0.72f else 0.78f),
+        border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -253,8 +265,8 @@ fun ThemeModeSelectorRow(
                 }
                 Surface(
                     shape = RoundedCornerShape(9.dp),
-                    color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    border = if (selected) BorderStroke(1.dp, semantic.border) else null,
+                    color = if (selected) dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.90f else 0.96f) else Color.Transparent,
+                    border = if (selected) BorderStroke(1.dp, dhanProGlassBorderBrush()) else null,
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(9.dp))
@@ -431,23 +443,30 @@ fun CircularProgressRing(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = strokeWidth.toPx()
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
-            drawArc(
-                color = ringColor,
-                startAngle = -90f,
-                sweepAngle = clamped * 360f,
-                useCenter = false,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val stroke = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                    val sweep = clamped * 360f
+                    onDrawBehind {
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = stroke,
+                        )
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            style = stroke,
+                        )
+                    }
+                },
+        )
         Text(
             text = centerLabel,
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -465,48 +484,47 @@ fun MiniBezierSparkline(
     modifier: Modifier = Modifier,
 ) {
     val safeValues = if (values.size >= 2) values else listOf(0.25f, 0.5f, 0.35f, 0.72f, 0.58f)
-    Canvas(modifier = modifier) {
-        val maxVal = (safeValues.maxOrNull() ?: 1f).coerceAtLeast(1f)
-        val minVal = (safeValues.minOrNull() ?: 0f).coerceAtMost(maxVal - 0.1f)
-        val range = (maxVal - minVal).coerceAtLeast(0.1f)
-        val padY = 4.dp.toPx()
-        val usableH = (size.height - padY * 2).coerceAtLeast(4f)
-        val stepX = size.width / (safeValues.size - 1).coerceAtLeast(1)
+    Box(
+        modifier = modifier.drawWithCache {
+            val maxVal = (safeValues.maxOrNull() ?: 1f).coerceAtLeast(1f)
+            val minVal = (safeValues.minOrNull() ?: 0f).coerceAtMost(maxVal - 0.1f)
+            val range = (maxVal - minVal).coerceAtLeast(0.1f)
+            val padY = 4.dp.toPx()
+            val usableH = (size.height - padY * 2).coerceAtLeast(4f)
+            val stepX = size.width / (safeValues.size - 1).coerceAtLeast(1)
 
-        val pts = safeValues.mapIndexed { idx, v ->
-            val norm = ((v - minVal) / range).coerceIn(0f, 1f)
-            Offset(
-                x = idx * stepX,
-                y = padY + usableH * (1f - norm),
-            )
-        }
-        val strokePath = Path().apply {
-            moveTo(pts.first().x, pts.first().y)
-            for (i in 1 until pts.size) {
-                val p0 = pts[i - 1]
-                val p1 = pts[i]
-                val midX = (p0.x + p1.x) / 2f
-                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            val pts = safeValues.mapIndexed { idx, v ->
+                val norm = ((v - minVal) / range).coerceIn(0f, 1f)
+                Offset(
+                    x = idx * stepX,
+                    y = padY + usableH * (1f - norm),
+                )
             }
-        }
-        val fillPath = Path().apply {
-            addPath(strokePath)
-            lineTo(pts.last().x, size.height)
-            lineTo(pts.first().x, size.height)
-            close()
-        }
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(strokeColor.copy(alpha = 0.22f), strokeColor.copy(alpha = 0.0f))
-            ),
-        )
-        drawPath(
-            path = strokePath,
-            color = strokeColor,
-            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
-        )
-    }
+            val strokePath = Path().apply {
+                moveTo(pts.first().x, pts.first().y)
+                for (i in 1 until pts.size) {
+                    val p0 = pts[i - 1]
+                    val p1 = pts[i]
+                    val midX = (p0.x + p1.x) / 2f
+                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                }
+            }
+            val fillPath = Path().apply {
+                addPath(strokePath)
+                lineTo(pts.last().x, size.height)
+                lineTo(pts.first().x, size.height)
+                close()
+            }
+            val fillBrush = Brush.verticalGradient(
+                colors = listOf(strokeColor.copy(alpha = 0.22f), strokeColor.copy(alpha = 0.0f)),
+            )
+            val stroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            onDrawBehind {
+                drawPath(path = fillPath, brush = fillBrush)
+                drawPath(path = strokePath, color = strokeColor, style = stroke)
+            }
+        },
+    )
 }
 
 @Composable
@@ -580,12 +598,15 @@ fun DhanProFooter(
         HorizontalDivider(color = semantic.border)
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, semantic.border),
+            color = dhanProGlassContainerColor(),
+            border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dhanProGlassSheen(isDark = semantic.isDark)
+                    .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(

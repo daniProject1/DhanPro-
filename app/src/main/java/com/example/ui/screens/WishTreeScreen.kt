@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,17 +51,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.data.firebase.UiState
 import com.example.data.model.PersonalWish
@@ -75,8 +74,10 @@ import com.example.ui.components.DhanProLoadingBox
 import com.example.ui.components.SectionEyebrow
 import com.example.ui.components.SegmentedPillBar
 import com.example.ui.components.StatusPillBadge
+import com.example.ui.components.dhanProGlassBorderBrush
+import com.example.ui.components.dhanProGlassContainerColor
+import com.example.ui.components.dhanProGrainOverlay
 import com.example.ui.theme.LocalDhanProColors
-import kotlin.math.roundToInt
 
 private enum class WishViewMode(val label: String) {
     TREE("Tampilan Pohon"),
@@ -111,14 +112,14 @@ fun WishTreeScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var selectedWishId by remember { mutableStateOf<String?>(null) }
 
-    val achievedCount = wishes.count { it.achieved }
+    val achievedCount = remember(wishes) { wishes.count { it.achieved } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "wish_header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -147,7 +148,7 @@ fun WishTreeScreen(
         }
 
         // Switch Tree vs Grid
-        item {
+        item(key = "wish_mode_switch", contentType = "mode_switch") {
             SegmentedPillBar(
                 options = WishViewMode.entries,
                 selected = viewMode,
@@ -160,13 +161,13 @@ fun WishTreeScreen(
 
         val err = (wishesState as? UiState.Error)?.message
         if (err != null) {
-            item { DhanProErrorBanner(err) }
+            item(key = "wish_error", contentType = "error") { DhanProErrorBanner(err) }
         }
 
         if (wishesState is UiState.Loading && wishes.isEmpty()) {
-            item { DhanProLoadingBox() }
+            item(key = "wish_loading", contentType = "loading") { DhanProLoadingBox() }
         } else if (viewMode == WishViewMode.TREE) {
-            item {
+            item(key = "wish_tree_canvas", contentType = "wish_tree") {
                 val skyColors = if (semantic.isDark) {
                     listOf(
                         Color(0xFF0A1428),
@@ -196,92 +197,89 @@ fun WishTreeScreen(
                         val density = LocalDensity.current
                         val wPx = with(density) { maxWidth.toPx() }
                         val hPx = with(density) { maxHeight.toPx() }
+                        val leafHalfWPx = with(density) { 58.dp.toPx() }
+                        val leafHalfHPx = with(density) { 20.dp.toPx() }
+                        val successColor = semantic.success
 
-                        // Aesthetic Tree Canvas
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val cx = size.width / 2f
-                            val groundY = size.height * 0.90f
+                        // Cached Aesthetic Tree Canvas + subtle film grain (zero Path allocation per frame)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .dhanProGrainOverlay(isDark = semantic.isDark, alpha = 0.28f)
+                                .drawWithCache {
+                                    val cx = size.width / 2f
+                                    val groundY = size.height * 0.90f
+                                    val starRadius = 1.5.dp.toPx()
+                                    val stars = if (semantic.isDark) {
+                                        listOf(
+                                            Offset(size.width * 0.15f, size.height * 0.14f),
+                                            Offset(size.width * 0.28f, size.height * 0.09f),
+                                            Offset(size.width * 0.72f, size.height * 0.12f),
+                                            Offset(size.width * 0.86f, size.height * 0.19f),
+                                            Offset(size.width * 0.12f, size.height * 0.34f),
+                                            Offset(size.width * 0.90f, size.height * 0.32f),
+                                        )
+                                    } else {
+                                        emptyList()
+                                    }
+                                    val starColor = Color.White.copy(alpha = 0.35f)
+                                    val moundTopLeft = Offset(cx - size.width * 0.36f, groundY - 14.dp.toPx())
+                                    val moundSize = androidx.compose.ui.geometry.Size(size.width * 0.72f, 28.dp.toPx())
+                                    val moundColor = successColor.copy(alpha = if (semantic.isDark) 0.20f else 0.16f)
 
-                            if (semantic.isDark) {
-                                listOf(
-                                    0.15f to 0.14f,
-                                    0.28f to 0.09f,
-                                    0.72f to 0.12f,
-                                    0.86f to 0.19f,
-                                    0.12f to 0.34f,
-                                    0.90f to 0.32f,
-                                ).forEach { (sx, sy) ->
-                                    drawCircle(
-                                        color = Color.White.copy(alpha = 0.35f),
-                                        radius = 1.5.dp.toPx(),
-                                        center = Offset(size.width * sx, size.height * sy),
-                                    )
-                                }
-                            }
+                                    val canopyMain = Offset(cx, size.height * 0.33f)
+                                    val canopyLeft = Offset(cx - size.width * 0.18f, size.height * 0.40f)
+                                    val canopyRight = Offset(cx + size.width * 0.18f, size.height * 0.39f)
+                                    val canopyColorMain = successColor.copy(alpha = 0.12f)
+                                    val canopyColorSide = Color(0xFF34D399).copy(alpha = 0.10f)
 
-                            // Soft ground mound
-                            drawOval(
-                                color = semantic.success.copy(alpha = if (semantic.isDark) 0.20f else 0.16f),
-                                topLeft = Offset(cx - size.width * 0.36f, groundY - 14.dp.toPx()),
-                                size = androidx.compose.ui.geometry.Size(size.width * 0.72f, 28.dp.toPx()),
-                            )
+                                    val trunkPath = Path().apply {
+                                        moveTo(cx - 18.dp.toPx(), groundY)
+                                        quadraticTo(cx - 8.dp.toPx(), size.height * 0.65f, cx - 7.dp.toPx(), size.height * 0.48f)
+                                        lineTo(cx + 7.dp.toPx(), size.height * 0.48f)
+                                        quadraticTo(cx + 8.dp.toPx(), size.height * 0.65f, cx + 18.dp.toPx(), groundY)
+                                        close()
+                                    }
+                                    val branchStroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                                    val thinStroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                                    val leftBranch = Path().apply {
+                                        moveTo(cx, size.height * 0.56f)
+                                        quadraticTo(cx - size.width * 0.14f, size.height * 0.45f, cx - size.width * 0.28f, size.height * 0.37f)
+                                    }
+                                    val rightBranch = Path().apply {
+                                        moveTo(cx, size.height * 0.53f)
+                                        quadraticTo(cx + size.width * 0.15f, size.height * 0.43f, cx + size.width * 0.28f, size.height * 0.36f)
+                                    }
+                                    val topBranch = Path().apply {
+                                        moveTo(cx, size.height * 0.50f)
+                                        quadraticTo(cx - 8.dp.toPx(), size.height * 0.32f, cx, size.height * 0.18f)
+                                    }
+                                    val upperLeft = Path().apply {
+                                        moveTo(cx - size.width * 0.06f, size.height * 0.38f)
+                                        quadraticTo(cx - size.width * 0.15f, size.height * 0.29f, cx - size.width * 0.18f, size.height * 0.24f)
+                                    }
+                                    val upperRight = Path().apply {
+                                        moveTo(cx + size.width * 0.06f, size.height * 0.36f)
+                                        quadraticTo(cx + size.width * 0.15f, size.height * 0.28f, cx + size.width * 0.18f, size.height * 0.23f)
+                                    }
 
-                            // Foliage canopy clouds behind branches
-                            drawCircle(
-                                color = semantic.success.copy(alpha = 0.12f),
-                                radius = size.minDimension * 0.30f,
-                                center = Offset(cx, size.height * 0.33f),
-                            )
-                            drawCircle(
-                                color = Color(0xFF34D399).copy(alpha = 0.10f),
-                                radius = size.minDimension * 0.22f,
-                                center = Offset(cx - size.width * 0.18f, size.height * 0.40f),
-                            )
-                            drawCircle(
-                                color = Color(0xFF34D399).copy(alpha = 0.10f),
-                                radius = size.minDimension * 0.22f,
-                                center = Offset(cx + size.width * 0.18f, size.height * 0.39f),
-                            )
-
-                            // Trunk
-                            val trunkPath = Path().apply {
-                                moveTo(cx - 18.dp.toPx(), groundY)
-                                quadraticTo(cx - 8.dp.toPx(), size.height * 0.65f, cx - 7.dp.toPx(), size.height * 0.48f)
-                                lineTo(cx + 7.dp.toPx(), size.height * 0.48f)
-                                quadraticTo(cx + 8.dp.toPx(), size.height * 0.65f, cx + 18.dp.toPx(), groundY)
-                                close()
-                            }
-                            drawPath(trunkPath, color = trunkColor)
-
-                            // Branches
-                            val branchStroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-                            val thinStroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
-                            val leftBranch = Path().apply {
-                                moveTo(cx, size.height * 0.56f)
-                                quadraticTo(cx - size.width * 0.14f, size.height * 0.45f, cx - size.width * 0.28f, size.height * 0.37f)
-                            }
-                            val rightBranch = Path().apply {
-                                moveTo(cx, size.height * 0.53f)
-                                quadraticTo(cx + size.width * 0.15f, size.height * 0.43f, cx + size.width * 0.28f, size.height * 0.36f)
-                            }
-                            val topBranch = Path().apply {
-                                moveTo(cx, size.height * 0.50f)
-                                quadraticTo(cx - 8.dp.toPx(), size.height * 0.32f, cx, size.height * 0.18f)
-                            }
-                            val upperLeft = Path().apply {
-                                moveTo(cx - size.width * 0.06f, size.height * 0.38f)
-                                quadraticTo(cx - size.width * 0.15f, size.height * 0.29f, cx - size.width * 0.18f, size.height * 0.24f)
-                            }
-                            val upperRight = Path().apply {
-                                moveTo(cx + size.width * 0.06f, size.height * 0.36f)
-                                quadraticTo(cx + size.width * 0.15f, size.height * 0.28f, cx + size.width * 0.18f, size.height * 0.23f)
-                            }
-                            drawPath(leftBranch, trunkColor, style = branchStroke)
-                            drawPath(rightBranch, trunkColor, style = branchStroke)
-                            drawPath(topBranch, trunkColor, style = branchStroke)
-                            drawPath(upperLeft, trunkColor, style = thinStroke)
-                            drawPath(upperRight, trunkColor, style = thinStroke)
-                        }
+                                    onDrawBehind {
+                                        for (pos in stars) {
+                                            drawCircle(color = starColor, radius = starRadius, center = pos)
+                                        }
+                                        drawOval(color = moundColor, topLeft = moundTopLeft, size = moundSize)
+                                        drawCircle(color = canopyColorMain, radius = size.minDimension * 0.30f, center = canopyMain)
+                                        drawCircle(color = canopyColorSide, radius = size.minDimension * 0.22f, center = canopyLeft)
+                                        drawCircle(color = canopyColorSide, radius = size.minDimension * 0.22f, center = canopyRight)
+                                        drawPath(trunkPath, color = trunkColor)
+                                        drawPath(leftBranch, trunkColor, style = branchStroke)
+                                        drawPath(rightBranch, trunkColor, style = branchStroke)
+                                        drawPath(topBranch, trunkColor, style = branchStroke)
+                                        drawPath(upperLeft, trunkColor, style = thinStroke)
+                                        drawPath(upperRight, trunkColor, style = thinStroke)
+                                    }
+                                },
+                        )
 
                         // Legend pill at top
                         Row(
@@ -304,9 +302,9 @@ fun WishTreeScreen(
 
                         if (wishes.isEmpty()) {
                             Surface(
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                color = dhanProGlassContainerColor(alpha = if (semantic.isDark) 0.80f else 0.88f),
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, semantic.border),
+                                border = BorderStroke(1.dp, dhanProGlassBorderBrush()),
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(16.dp),
@@ -328,8 +326,8 @@ fun WishTreeScreen(
                             wishes.forEachIndexed { idx, wish ->
                                 val leafColor = if (wish.achieved) semantic.success else semantic.warning
                                 val slot = DefaultLeafSlots[idx % DefaultLeafSlots.size]
-                                val px = (wish.posX.takeIf { it in 0.1..0.9 } ?: slot.first) * wPx
-                                val py = (wish.posY.takeIf { it in 0.12..0.75 } ?: slot.second) * hPx
+                                val px = ((wish.posX.takeIf { it in 0.1..0.9 } ?: slot.first) * wPx).toFloat()
+                                val py = ((wish.posY.takeIf { it in 0.12..0.75 } ?: slot.second) * hPx).toFloat()
 
                                 Surface(
                                     shape = RoundedCornerShape(
@@ -341,11 +339,9 @@ fun WishTreeScreen(
                                     color = leafColor,
                                     shadowElevation = 3.dp,
                                     modifier = Modifier
-                                        .offset {
-                                            IntOffset(
-                                                (px - with(density) { 58.dp.toPx() }).roundToInt(),
-                                                (py - with(density) { 20.dp.toPx() }).roundToInt(),
-                                            )
+                                        .graphicsLayer {
+                                            translationX = px - leafHalfWPx
+                                            translationY = py - leafHalfHPx
                                         }
                                         .width(116.dp)
                                         .clip(
@@ -387,7 +383,7 @@ fun WishTreeScreen(
             }
         } else {
             if (wishes.isEmpty()) {
-                item {
+                item(key = "wish_empty", contentType = "empty") {
                     DhanProEmptyState(
                         icon = Icons.Rounded.Park,
                         title = "Belum ada harapan tersimpan",
@@ -397,7 +393,11 @@ fun WishTreeScreen(
                     )
                 }
             } else {
-                items(wishes, key = { it.id }) { wish ->
+                items(
+                    items = wishes,
+                    key = { it.id },
+                    contentType = { "wish_card" },
+                ) { wish ->
                     val leafColor = if (wish.achieved) semantic.success else semantic.warning
                     val leafBg = if (wish.achieved) semantic.successContainer else semantic.warningContainer
 
@@ -449,7 +449,7 @@ fun WishTreeScreen(
             }
         }
 
-        item {
+        item(key = "wish_footer", contentType = "footer") {
             DhanProFooter()
         }
     }

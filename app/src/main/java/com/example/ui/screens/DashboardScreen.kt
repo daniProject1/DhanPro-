@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -85,6 +86,7 @@ import com.example.ui.components.MiniBezierSparkline
 import com.example.ui.components.SectionEyebrow
 import com.example.ui.components.SegmentedPillBar
 import com.example.ui.components.StatusPillBadge
+import com.example.ui.components.dhanProGrainOverlay
 import com.example.ui.theme.HeroDarkEnd
 import com.example.ui.theme.HeroDarkMid
 import com.example.ui.theme.HeroDarkStart
@@ -164,7 +166,7 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // 1. Atmospheric Executive Hero Banner (Asymmetric Focus Card)
-        item {
+        item(key = "dash_hero", contentType = "hero") {
             HeroCommandBanner(
                 userDisplayName = userDisplayName,
                 pendingTodayCount = todayTodos.count { !it.completed },
@@ -177,15 +179,15 @@ fun DashboardScreen(
         }
 
         if (firstError != null) {
-            item { DhanProErrorBanner(firstError) }
+            item(key = "dash_error", contentType = "error") { DhanProErrorBanner(firstError) }
         }
 
         if (isLoading && todos.isEmpty() && roadmaps.isEmpty()) {
-            item { DhanProLoadingBox() }
+            item(key = "dash_loading", contentType = "loading") { DhanProLoadingBox() }
         }
 
-        // 2. 2x2 Soft-Tinted Overview Bento Cards with Sparklines & Progress Ring (Ref #4 & #2)
-        item {
+        // 2. 2x2 Soft-Tinted Overview Bento Cards with Sparklines & Progress Ring
+        item(key = "dash_overview", contentType = "overview") {
             val dailySparkline = remember(todos, logs) {
                 buildProductivitySeries(todos, logs, ChartPeriod.DAILY).map { it.minutes.toFloat() }
             }
@@ -317,8 +319,8 @@ fun DashboardScreen(
             }
         }
 
-        // 3. Weekly Activity Streak Bento Card (Ref #3)
-        item {
+        // 3. Weekly Activity Streak Bento Card
+        item(key = "dash_streak", contentType = "streak") {
             WeeklyStreakBentoCard(
                 todayKey = todayKey,
                 todos = todos,
@@ -328,8 +330,8 @@ fun DashboardScreen(
             )
         }
 
-        // 4. Interactive Productivity Chart: Capsule Tracks + Smooth Cubic Bezier + Callout Pill (Ref #6 & #9)
-        item {
+        // 4. Interactive Productivity Chart: Capsule Tracks + Smooth Cubic Bezier + Callout Pill
+        item(key = "dash_chart", contentType = "chart") {
             val chartPoints = remember(todos, logs, selectedPeriod) {
                 buildProductivitySeries(todos, logs, selectedPeriod)
             }
@@ -340,8 +342,8 @@ fun DashboardScreen(
             )
         }
 
-        // 4. Today's Schedule & Active Roadmaps
-        item {
+        // 5. Today's Schedule & Active Roadmaps
+        item(key = "dash_widgets", contentType = "widgets") {
             if (isWideScreen) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -375,8 +377,8 @@ fun DashboardScreen(
             }
         }
 
-        // 5. Editorial Page Footer
-        item {
+        // 6. Editorial Page Footer
+        item(key = "dash_footer", contentType = "footer") {
             DhanProFooter()
         }
     }
@@ -410,10 +412,12 @@ private fun HeroCommandBanner(
     val semantic = LocalDhanProColors.current
     val firstName = userDisplayName.substringBefore(" ").ifBlank { "Rekan" }
     val ringColor = semantic.success
+    val dateHeader = remember { DateHelper.formatTodayHeader().uppercase() }
+    val greeting = remember { DateHelper.greetingForCurrentHour() }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
@@ -423,23 +427,26 @@ private fun HeroCommandBanner(
                     Brush.linearGradient(
                         colors = listOf(HeroDarkStart, HeroDarkMid, HeroDarkEnd)
                     )
-                ),
+                )
+                .dhanProGrainOverlay(isDark = true, alpha = 0.44f),
         ) {
-            // Subtle architectural circles on Canvas
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.05f),
-                    radius = size.height * 0.85f,
-                    center = Offset(size.width * 0.92f, size.height * 0.15f),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.04f),
-                    radius = size.height * 0.55f,
-                    center = Offset(size.width * 0.92f, size.height * 0.15f),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-            }
+            // Subtle architectural circles cached via drawWithCache
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithCache {
+                        val ringStroke = Stroke(width = 1.dp.toPx())
+                        val centerPt = Offset(size.width * 0.92f, size.height * 0.15f)
+                        val r1 = size.height * 0.85f
+                        val r2 = size.height * 0.55f
+                        val c1 = Color.White.copy(alpha = 0.06f)
+                        val c2 = Color.White.copy(alpha = 0.045f)
+                        onDrawBehind {
+                            drawCircle(color = c1, radius = r1, center = centerPt, style = ringStroke)
+                            drawCircle(color = c2, radius = r2, center = centerPt, style = ringStroke)
+                        }
+                    },
+            )
 
             Column(
                 modifier = Modifier.padding(20.dp),
@@ -455,12 +462,12 @@ private fun HeroCommandBanner(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = DateHelper.formatTodayHeader().uppercase(),
+                            text = dateHeader,
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
                             color = Color(0xFFA5B4FC),
                         )
                         Text(
-                            text = "${DateHelper.greetingForCurrentHour()}, $firstName",
+                            text = "$greeting, $firstName",
                             style = MaterialTheme.typography.headlineMedium,
                             color = Color.White,
                         )
@@ -875,7 +882,7 @@ private fun ProductivityChartCard(
     val trackColor = semantic.subtleSurface
     val dotCenterColor = MaterialTheme.colorScheme.surface
     val activePoint = points.getOrNull(selectedIdx)
-    val totalPeriodMinutes = points.sumOf { it.minutes }
+    val totalPeriodMinutes = remember(points) { points.sumOf { it.minutes } }
 
     BentoCard {
         Column(
@@ -915,7 +922,7 @@ private fun ProductivityChartCard(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            val maxMinutes = (points.maxOfOrNull { it.minutes } ?: 0).coerceAtLeast(60)
+            val maxMinutes = remember(points) { (points.maxOfOrNull { it.minutes } ?: 0).coerceAtLeast(60) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BoxWithConstraints(
                     modifier = Modifier
@@ -928,97 +935,102 @@ private fun ProductivityChartCard(
                     val bottomPadPx = with(density) { 12.dp.toPx() }
                     val chartHPx = (heightPx - topPadPx - bottomPadPx).coerceAtLeast(40f)
 
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // Hairline horizontal grid
-                        for (i in 0..3) {
-                            val y = topPadPx + (chartHPx / 3f) * i
-                            drawLine(
-                                color = gridColor.copy(alpha = 0.55f),
-                                start = Offset(0f, y),
-                                end = Offset(size.width, y),
-                                strokeWidth = 1.dp.toPx(),
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val gridStroke = 1.dp.toPx()
+                                val gridLineColor = gridColor.copy(alpha = 0.55f)
+                                val minBarH = 4.dp.toPx()
+                                val activeMinBarH = 8.dp.toPx()
+                                val strokeTrend = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                                val selRadius = 5.5.dp.toPx()
+                                val dotRadius = 3.5.dp.toPx()
+                                val selInnerRadius = 2.3.dp.toPx()
+                                val dotInnerRadius = 1.8.dp.toPx()
+                                val slotW = if (points.isNotEmpty()) size.width / points.size else 1f
+                                val barW = (slotW * 0.42f).coerceAtMost(22.dp.toPx())
+                                val cornerR = CornerRadius(barW / 2f, barW / 2f)
 
-                        if (points.isNotEmpty()) {
-                            val slotW = size.width / points.size
-                            val barW = (slotW * 0.42f).coerceAtMost(22.dp.toPx())
-                            val pointOffsets = mutableListOf<Offset>()
-
-                            points.forEachIndexed { idx, pt ->
-                                val ratio = (pt.minutes.toFloat() / maxMinutes.toFloat()).coerceIn(0f, 1f)
-                                val barH = (chartHPx * ratio).coerceAtLeast(if (pt.minutes > 0) 8.dp.toPx() else 4.dp.toPx())
-                                val left = slotW * idx + (slotW - barW) / 2f
-                                val top = topPadPx + chartHPx - barH
-                                val isSel = idx == selectedIdx
-
-                                // Capsule Background Track (Ref #6)
-                                drawRoundRect(
-                                    color = trackColor,
-                                    topLeft = Offset(left, topPadPx),
-                                    size = Size(barW, chartHPx),
-                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f),
-                                )
-
-                                // Capsule Data Bar
-                                drawRoundRect(
-                                    color = if (isSel) primary else primary.copy(alpha = 0.36f),
-                                    topLeft = Offset(left, top),
-                                    size = Size(barW, barH),
-                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f),
-                                )
-
-                                pointOffsets.add(Offset(left + barW / 2f, top))
-                            }
-
-                            // Smooth Cubic Bezier Trend Curve (Ref #9)
-                            val trendPath = Path().apply {
-                                moveTo(pointOffsets.first().x, pointOffsets.first().y)
-                                for (i in 1 until pointOffsets.size) {
-                                    val p0 = pointOffsets[i - 1]
-                                    val p1 = pointOffsets[i]
-                                    val midX = (p0.x + p1.x) / 2f
-                                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                val bars = points.mapIndexed { idx, pt ->
+                                    val ratio = (pt.minutes.toFloat() / maxMinutes.toFloat()).coerceIn(0f, 1f)
+                                    val barH = (chartHPx * ratio).coerceAtLeast(if (pt.minutes > 0) activeMinBarH else minBarH)
+                                    val left = slotW * idx + (slotW - barW) / 2f
+                                    val top = topPadPx + chartHPx - barH
+                                    Triple(left, top, barH)
                                 }
-                            }
-                            val areaPath = Path().apply {
-                                addPath(trendPath)
-                                lineTo(pointOffsets.last().x, topPadPx + chartHPx)
-                                lineTo(pointOffsets.first().x, topPadPx + chartHPx)
-                                close()
-                            }
-
-                            drawPath(
-                                path = areaPath,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        accent.copy(alpha = 0.18f),
-                                        accent.copy(alpha = 0.0f),
-                                    )
-                                ),
-                            )
-
-                            drawPath(
-                                path = trendPath,
-                                color = accent,
-                                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round),
-                            )
-
-                            pointOffsets.forEachIndexed { idx, offset ->
-                                val isSel = idx == selectedIdx
-                                drawCircle(
-                                    color = accent,
-                                    radius = if (isSel) 5.5.dp.toPx() else 3.5.dp.toPx(),
-                                    center = offset,
+                                val pointOffsets = bars.map { (left, top, _) -> Offset(left + barW / 2f, top) }
+                                val trendPath = if (pointOffsets.isNotEmpty()) {
+                                    Path().apply {
+                                        moveTo(pointOffsets.first().x, pointOffsets.first().y)
+                                        for (i in 1 until pointOffsets.size) {
+                                            val p0 = pointOffsets[i - 1]
+                                            val p1 = pointOffsets[i]
+                                            val midX = (p0.x + p1.x) / 2f
+                                            cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                                        }
+                                    }
+                                } else null
+                                val areaPath = if (trendPath != null) {
+                                    Path().apply {
+                                        addPath(trendPath)
+                                        lineTo(pointOffsets.last().x, topPadPx + chartHPx)
+                                        lineTo(pointOffsets.first().x, topPadPx + chartHPx)
+                                        close()
+                                    }
+                                } else null
+                                val areaBrush = Brush.verticalGradient(
+                                    colors = listOf(accent.copy(alpha = 0.18f), accent.copy(alpha = 0.0f)),
                                 )
-                                drawCircle(
-                                    color = dotCenterColor,
-                                    radius = if (isSel) 2.3.dp.toPx() else 1.8.dp.toPx(),
-                                    center = offset,
-                                )
-                            }
-                        }
-                    }
+
+                                onDrawBehind {
+                                    for (i in 0..3) {
+                                        val y = topPadPx + (chartHPx / 3f) * i
+                                        drawLine(
+                                            color = gridLineColor,
+                                            start = Offset(0f, y),
+                                            end = Offset(size.width, y),
+                                            strokeWidth = gridStroke,
+                                        )
+                                    }
+
+                                    if (bars.isNotEmpty()) {
+                                        bars.forEachIndexed { idx, (left, top, barH) ->
+                                            val isSel = idx == selectedIdx
+                                            drawRoundRect(
+                                                color = trackColor,
+                                                topLeft = Offset(left, topPadPx),
+                                                size = Size(barW, chartHPx),
+                                                cornerRadius = cornerR,
+                                            )
+                                            drawRoundRect(
+                                                color = if (isSel) primary else primary.copy(alpha = 0.36f),
+                                                topLeft = Offset(left, top),
+                                                size = Size(barW, barH),
+                                                cornerRadius = cornerR,
+                                            )
+                                        }
+                                        if (areaPath != null && trendPath != null) {
+                                            drawPath(path = areaPath, brush = areaBrush)
+                                            drawPath(path = trendPath, color = accent, style = strokeTrend)
+                                        }
+                                        pointOffsets.forEachIndexed { idx, offset ->
+                                            val isSel = idx == selectedIdx
+                                            drawCircle(
+                                                color = accent,
+                                                radius = if (isSel) selRadius else dotRadius,
+                                                center = offset,
+                                            )
+                                            drawCircle(
+                                                color = dotCenterColor,
+                                                radius = if (isSel) selInnerRadius else dotInnerRadius,
+                                                center = offset,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                    )
 
                     // Floating Dark Callout Pill above selected point (Ref #9)
                     if (points.isNotEmpty() && selectedIdx in points.indices) {
