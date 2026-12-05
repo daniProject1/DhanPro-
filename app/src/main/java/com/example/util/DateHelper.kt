@@ -7,7 +7,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 object DateHelper {
-    private val idLocale = Locale("id", "ID")
+    private val idLocale = Locale.Builder().setLanguage("id").setRegion("ID").build()
     private val keyFormatter get() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val fullDisplayFormatter get() = SimpleDateFormat("EEEE, d MMMM yyyy", idLocale)
     private val shortDisplayFormatter get() = SimpleDateFormat("d MMM", idLocale)
