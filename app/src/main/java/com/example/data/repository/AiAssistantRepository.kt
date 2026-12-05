@@ -56,10 +56,14 @@ data class GeneratedRoadmapStep(
 )
 
 class AiAssistantRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth,
+    private val rawDb: FirebaseFirestore?,
+    private val rawAuth: FirebaseAuth?,
     private val localStore: LocalWorkspaceStore,
 ) {
+    private val db: FirebaseFirestore
+        get() = checkNotNull(rawDb) { "Firebase belum dikonfigurasi pada build ini. Gunakan Mode Offline." }
+    private val auth: FirebaseAuth
+        get() = checkNotNull(rawAuth) { "Firebase Auth belum dikonfigurasi pada build ini. Gunakan Mode Offline." }
     private val chatSystemInstruction = content {
         text(
             "Kamu adalah Asisten Produktivitas Pribadi di aplikasi DhanPro. " +

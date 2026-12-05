@@ -19,11 +19,15 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.tasks.await
 
 class LearningRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth,
+    private val rawDb: FirebaseFirestore?,
+    private val rawAuth: FirebaseAuth?,
     private val localStore: LocalWorkspaceStore,
     private val isOnlineProvider: () -> Boolean = { true },
 ) {
+    private val db: FirebaseFirestore
+        get() = checkNotNull(rawDb) { "Firebase belum dikonfigurasi pada build ini. Gunakan Mode Offline." }
+    private val auth: FirebaseAuth
+        get() = checkNotNull(rawAuth) { "Firebase Auth belum dikonfigurasi pada build ini. Gunakan Mode Offline." }
     // region Module-Specific Folders
     fun observeFolders(userId: String, module: FolderModule): Flow<List<WorkspaceFolder>> {
         if (isOfflineLocalUser(userId)) {

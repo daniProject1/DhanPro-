@@ -59,6 +59,7 @@ import com.example.ui.screens.WishTreeScreen
 import com.example.ui.theme.DhanProTheme
 import com.example.util.NetworkStatusMonitor
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -138,16 +139,23 @@ private fun DhanProAppRoot(
     onChangeThemeMode: (AppThemeMode) -> Unit,
     onQuickToggleTheme: () -> Unit,
 ) {
-    val auth = remember { Firebase.auth }
-    var currentUser by remember { mutableStateOf(auth.currentUser) }
+    val context = LocalContext.current
+    val auth = remember(context) {
+        if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
+    }
+    var currentUser by remember(auth) { mutableStateOf(auth?.currentUser) }
     val isOnline by isOnlineFlow.collectAsStateWithLifecycle()
 
     DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
+        if (auth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                currentUser = firebaseAuth.currentUser
+            }
+            auth.addAuthStateListener(listener)
+            onDispose { auth.removeAuthStateListener(listener) }
         }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -193,7 +201,7 @@ private fun DhanProAppRoot(
                 onToggleTheme = onQuickToggleTheme,
                 onAuthSuccess = {
                     onSetOfflineModeEnabled(false)
-                    currentUser = auth.currentUser
+                    currentUser = auth?.currentUser
                 },
                 onEnterOfflineMode = { onSetOfflineModeEnabled(true) },
             )
@@ -236,17 +244,22 @@ private fun DhanProWorkspace(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId).apply {
-                    try {
-                        firestoreSettings = firestoreSettings {
-                            setLocalCacheSettings(persistentCacheSettings {})
+                val hasFirebase = FirebaseApp.getApps(app).isNotEmpty()
+                val db = if (hasFirebase) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    FirebaseFirestore.getInstance(databaseId).apply {
+                        try {
+                            firestoreSettings = firestoreSettings {
+                                setLocalCacheSettings(persistentCacheSettings {})
+                            }
+                        } catch (_: IllegalStateException) {
+                            // Already configured for this Firestore instance
                         }
-                    } catch (_: IllegalStateException) {
-                        // Already configured for this Firestore instance
                     }
+                } else {
+                    null
                 }
-                val auth = Firebase.auth
+                val auth = if (hasFirebase) Firebase.auth else null
                 val localStore = LocalWorkspaceStore(app.applicationContext)
                 DhanProViewModel(
                     learningRepo = LearningRepository(db, auth, localStore) { isOnlineFlow.value },

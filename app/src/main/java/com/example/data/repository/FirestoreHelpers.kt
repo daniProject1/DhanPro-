@@ -18,8 +18,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
-internal fun requireAuthenticatedUid(auth: FirebaseAuth, expectedUserId: String? = null): String {
-    val uid = auth.currentUser?.uid
+internal fun requireAuthenticatedUid(auth: FirebaseAuth?, expectedUserId: String? = null): String {
+    val uid = auth?.currentUser?.uid
         ?: throw IllegalStateException("Pengguna harus masuk dengan Google terlebih dahulu.")
     if (expectedUserId != null) {
         check(uid == expectedUserId) { "Sesi pengguna berubah; menolak akses lintas pengguna." }
@@ -51,13 +51,13 @@ internal suspend fun Query.getOfflineAware(): QuerySnapshot {
 }
 
 internal inline fun <reified T : Any> observeUserCollection(
-    auth: FirebaseAuth,
+    auth: FirebaseAuth?,
     userId: String,
     path: String,
     crossinline queryProvider: () -> Query,
     crossinline transform: (List<T>) -> List<T> = { it },
 ): Flow<List<T>> = flow {
-    if (userId.isBlank() || auth.currentUser?.uid != userId) {
+    if (userId.isBlank() || auth?.currentUser?.uid != userId) {
         emit(emptyList())
         return@flow
     }

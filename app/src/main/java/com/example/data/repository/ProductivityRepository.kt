@@ -28,11 +28,15 @@ import java.io.FileOutputStream
 import java.util.UUID
 
 class ProductivityRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth,
+    private val rawDb: FirebaseFirestore?,
+    private val rawAuth: FirebaseAuth?,
     private val localStore: LocalWorkspaceStore,
     private val isOnlineProvider: () -> Boolean = { true },
 ) {
+    private val db: FirebaseFirestore
+        get() = checkNotNull(rawDb) { "Firebase belum dikonfigurasi pada build ini. Gunakan Mode Offline." }
+    private val auth: FirebaseAuth
+        get() = checkNotNull(rawAuth) { "Firebase Auth belum dikonfigurasi pada build ini. Gunakan Mode Offline." }
     // region Notes
     fun observeNotes(userId: String): Flow<List<NoteItem>> {
         if (isOfflineLocalUser(userId)) {
