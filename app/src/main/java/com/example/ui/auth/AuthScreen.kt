@@ -2,6 +2,7 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -82,6 +83,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private fun resolveDefaultWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
@@ -165,7 +172,7 @@ fun onGoogleSignInClicked(
         .build()
     scope.launch {
         try {
-            val activity = context as? Activity
+            val activity = context.findActivity()
                 ?: run {
                     onAuthError("Activity tidak tersedia untuk masuk.")
                     return@launch
@@ -180,18 +187,39 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val detail = (e.errorMessage?.toString() ?: e.message).orEmpty()
+            val lower = detail.lowercase()
+            if (
+                "10:" in lower ||
+                "28444" in lower ||
+                "developer" in lower ||
+                "whitelisted" in lower ||
+                "reauth" in lower ||
+                "sha" in lower ||
+                "failed" in lower
+            ) {
+                onAuthError(
+                    "Login Google gagal ($detail). Pastikan keystore SHA-1 APK sama dengan Firebase OAuth, atau gunakan Mode Offline."
+                )
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: NoCredentialException) {
             Log.w("Auth", "No Google credentials found: ${e.message}", e)
             onAuthError("Akun Google belum ditemukan di perangkat ini. Pastikan Anda sudah login Google di setelan perangkat atau gunakan Mode Offline.")
         } catch (e: GetCredentialException) {
             Log.e("Auth", "CredentialManager error during sign-in", e)
-            val msg = e.errorMessage?.toString().orEmpty()
+            val msg = (e.errorMessage?.toString() ?: e.message).orEmpty()
             val friendly = when {
                 msg.contains("network", ignoreCase = true) ->
                     "Koneksi internet tidak stabil saat menghubungi Google Sign-In. Coba lagi atau gunakan Mode Offline."
-                msg.contains("developer", ignoreCase = true) || msg.contains("10:", ignoreCase = true) ->
-                    "Konfigurasi SHA-1 / OAuth aplikasi belum terdaftar untuk build ini. Anda tetap bisa memakai Mode Offline."
+                msg.contains("developer", ignoreCase = true) ||
+                    msg.contains("10:", ignoreCase = true) ||
+                    msg.contains("28444", ignoreCase = true) ||
+                    msg.contains("whitelisted", ignoreCase = true) ->
+                    "Konfigurasi SHA-1 / OAuth APK tidak cocok dengan Firebase ($msg). Anda tetap bisa memakai Mode Offline."
+                msg.isNotBlank() ->
+                    "Gagal masuk dengan Google ($msg). Anda dapat mencoba lagi atau gunakan Mode Offline."
                 else -> "Gagal masuk dengan Google. Coba lagi atau gunakan Mode Offline."
             }
             onAuthError(friendly)
@@ -462,6 +490,7 @@ fun AuthScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isLoading = false
+                                errorMessage = "Proses login Google dibatalkan atau belum selesai. Pastikan SHA-1 keystore cocok & akun Google aktif, atau gunakan Mode Offline."
                             },
                             isOnline = isOnline,
                         )
