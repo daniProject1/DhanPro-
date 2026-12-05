@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.util.Log
+import com.example.data.firebase.AppCheckInitStatus
 import com.example.data.firebase.OperationType
 import com.example.data.local.LocalWorkspaceStore
 import com.example.data.local.isOfflineLocalUser
@@ -18,6 +19,7 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -135,14 +137,41 @@ class AiAssistantRepository(
         return true
     }
 
-    private fun friendlyAiError(e: Exception): Exception {
-        val raw = e.message.orEmpty()
+    private suspend fun diagnoseAndMapAiError(e: Exception): Exception {
+        val raw = buildString {
+            append(e.message.orEmpty())
+            val causeMsg = e.cause?.message
+            if (!causeMsg.isNullOrBlank() && causeMsg !in e.message.orEmpty()) {
+                append(" | cause: ")
+                append(causeMsg)
+            }
+        }.trim()
         val lower = raw.lowercase()
         val msg = when {
             rawDb == null || "default firebaseapp is not initialized" in lower ->
                 "Layanan Gemini AI belum aktif pada build APK ini karena konfigurasi Firebase belum terpasang."
-            "app check" in lower || "403" in lower ->
-                "Akses Gemini AI ditolak App Check (403). Pastikan token App Check atau reCAPTCHA Firebase sudah terdaftar."
+            "app check" in lower || "appcheck" in lower || "403" in lower || "permission_denied" in lower -> {
+                val provider = AppCheckInitStatus.providerLabel
+                val initErr = AppCheckInitStatus.initError
+                val tokenDiag = try {
+                    val tokenResult = withTimeout(4_000L) {
+                        FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
+                    }
+                    if (tokenResult.token.isNotBlank()) "Token App Check terbit" else "Token App Check kosong"
+                } catch (tokenEx: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    "Token check dibatalkan"
+                } catch (tokenEx: Exception) {
+                    "Gagal ambil token: ${tokenEx.localizedMessage ?: tokenEx.javaClass.simpleName}"
+                }
+                val extra = buildList {
+                    add("Provider: $provider")
+                    if (!initErr.isNullOrBlank()) add("Init: $initErr")
+                    add(tokenDiag)
+                    if (raw.isNotBlank()) add("Detail: ${raw.take(220)}")
+                }.joinToString(" • ")
+                "Akses Gemini AI ditolak (403). $extra"
+            }
             "timeout" in lower || e is RequestTimeoutException ->
                 "Koneksi ke Gemini AI melebihi batas waktu. Periksa jaringan internet Anda lalu coba lagi."
             "quota" in lower || "429" in lower || "resource" in lower || e is QuotaExceededException ->
@@ -368,7 +397,7 @@ class AiAssistantRepository(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "AI chat turn failed", e)
-            Result.failure(friendlyAiError(e))
+            Result.failure(diagnoseAndMapAiError(e))
         }
     }
 
@@ -413,7 +442,7 @@ class AiAssistantRepository(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Failed to extract structured roadmap JSON", e)
-            Result.failure(friendlyAiError(e))
+            Result.failure(diagnoseAndMapAiError(e))
         }
     }
 }
