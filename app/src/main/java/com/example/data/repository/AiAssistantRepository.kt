@@ -153,16 +153,26 @@ class AiAssistantRepository(
             "app check" in lower || "appcheck" in lower || "403" in lower || "permission_denied" in lower -> {
                 val provider = AppCheckInitStatus.providerLabel
                 val initErr = AppCheckInitStatus.initError
-                val tokenDiag = try {
-                    val tokenResult = withTimeout(4_000L) {
-                        FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
+                val recordedTokenErr = AppCheckInitStatus.lastTokenError
+                val tokenDiag = if (!recordedTokenErr.isNullOrBlank()) {
+                    "Token awal gagal: $recordedTokenErr"
+                } else {
+                    try {
+                        val tokenResult = withTimeout(4_000L) {
+                            FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
+                        }
+                        if (tokenResult.token.isNotBlank()) "Token App Check terbit" else "Token App Check kosong"
+                    } catch (tokenEx: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        "Token check dibatalkan"
+                    } catch (tokenEx: Exception) {
+                        val latestErr = AppCheckInitStatus.lastTokenError
+                        if (!latestErr.isNullOrBlank() && "too many attempts".equals(tokenEx.message?.trim(), ignoreCase = true)) {
+                            "Token awal gagal: $latestErr"
+                        } else {
+                            "Gagal ambil token: ${tokenEx.localizedMessage ?: tokenEx.javaClass.simpleName}"
+                        }
                     }
-                    if (tokenResult.token.isNotBlank()) "Token App Check terbit" else "Token App Check kosong"
-                } catch (tokenEx: CancellationException) {
-                    currentCoroutineContext().ensureActive()
-                    "Token check dibatalkan"
-                } catch (tokenEx: Exception) {
-                    "Gagal ambil token: ${tokenEx.localizedMessage ?: tokenEx.javaClass.simpleName}"
                 }
                 val extra = buildList {
                     add("Provider: $provider")
